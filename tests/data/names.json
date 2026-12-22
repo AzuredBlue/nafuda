@@ -278,6 +278,8 @@
   {"file": "Madoka Magica Movie 3.mkv", "name": "Madoka Magica Movie 3"},
   {"file": "Gundam 0079.mkv", "name": "Gundam 0079"},
   {"file": "Yamato 2199.mkv", "name": "Yamato 2199"},
+  {"file": "[Group] Yamato 2202 - Warriors of Love.mkv", "name": "Yamato 2202 - Warriors of Love", "title": "Yamato 2202 Warriors of Love", "group": "Group"},
+  {"file": "[Group] Show SAC_2045 - Lasting War.mkv", "name": "Show SAC_2045 - Lasting War", "title": "Show SAC 2045 Lasting War", "group": "Group"},
   {"file": "[VARYG] Blue.Box.S02E05.1080p.mkv", "name": "Blue Box", "season": 2, "episode": 5, "group": "VARYG"},
   {"file": "Show (Season 2) - 01.mkv", "name": "Show", "season": 2, "episode": 1},
   {"file": "Title - 2024 - 05.mkv", "name": "Title - 2024", "title": "Title", "year": 2024, "episode": 5},

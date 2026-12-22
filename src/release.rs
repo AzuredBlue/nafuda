@@ -868,9 +868,9 @@ fn is_resolution(value: u32) -> bool {
     matches!(value, 360 | 480 | 540 | 576 | 720 | 1080 | 1440 | 2160)
 }
 
-/// A year, or the one a title is set in: "Yamato 2199".
+/// A year, or the one a title is set in: "SAC_2045", "Yamato 2202".
 fn is_year_like(value: u32) -> bool {
-    (1950..=2199).contains(&value)
+    (1950..=2299).contains(&value)
 }
 
 /// The episode of a number on its own, unless it is more likely a resolution or a year.
@@ -1389,7 +1389,10 @@ fn fall_back(
             .filter(|found| !NUMBERED_WORD.is_match(&region[..found.start()]))
             .map(|found| (found.number("ep"), found.start(), found.get("title")))
     };
-    if let Some((episode, at, _)) = after_title(&TITLE_NUMBER_DASH) {
+    // "Yamato 2202 - Warriors of Love": the title's own number
+    let numbered =
+        after_title(&TITLE_NUMBER_DASH).filter(|(episode, ..)| !episode.is_some_and(is_year_like));
+    if let Some((episode, at, _)) = numbered {
         segment.episode = episode;
         return Some(at);
     }
