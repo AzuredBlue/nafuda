@@ -327,6 +327,59 @@ fn release_parts() {
 }
 
 #[test]
+fn release_notes_and_groups_are_kept_out_of_the_other_names() {
+    let none: [&str; 0] = [];
+    for (name, others, tags) in [
+        (
+            "Sample Show S02E04 1080p WEB-DL H.264-GRP (Other Name 2nd Season, Dual-Audio, Multi-Subs)",
+            &["Other Name 2nd Season"][..],
+            &["Dual-Audio, Multi-Subs"][..],
+        ),
+        (
+            "Sample Show S03E04 1080p WEB-DL H.264-GRP (Other/Name (2024) 3rd Season, Multi-Subs)",
+            &["Other/Name (2024) 3rd Season"],
+            &["Multi-Subs"],
+        ),
+        (
+            "[Foobar] Sample Show (First, Second) - 05 [1080p]",
+            &["First, Second"],
+            &none,
+        ),
+        (
+            "[Foobar] Sample Show - 05 (REPACK) [1080p]",
+            &none,
+            &["REPACK"],
+        ),
+        ("[Foobar] Sample Show - 05 (JA) [1080p]", &none, &["JA"]),
+        (
+            "[Foobar] Sample Show - S02 [1080p][ES-EN](HDR)",
+            &none,
+            &["ES-EN", "HDR"],
+        ),
+        (
+            "[Foobar] Sample Show (1-20) (Taiwanese Mandarin + Cantonese Chinese Dub) (Matching Soft Subs) [国语][中文配音][千年血战篇]",
+            &["千年血战篇"],
+            &[
+                "Taiwanese Mandarin + Cantonese Chinese Dub",
+                "Matching Soft Subs",
+                "国语",
+                "中文配音",
+            ],
+        ),
+        (
+            "Sample Show - 12 [WEB-DL 1080P][简繁内封]",
+            &none,
+            &["简繁内封"],
+        ),
+        ("Sample Show S02 1080p BDRip [GRP]", &none, &none),
+    ] {
+        let release = parse_release(name);
+        assert_eq!(release.alt_titles, others, "{name}");
+        assert_eq!(release.tags, tags, "{name}");
+    }
+}
+
+#[test]
 fn decimal_episode_keeps_the_title_clean() {
     let release = parse_release("Sample Show - 06.5.mkv");
     assert_eq!(release.title.as_deref(), Some("Sample Show"));

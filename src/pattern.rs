@@ -191,7 +191,11 @@ mod tests {
     /// The names of the test data, some strung together at random from the pieces that the patterns
     /// look for, and what neither has.
     fn names() -> Vec<String> {
-        const OTHERS: [&str; 14] = [
+        const OTHERS: [&str; 18] = [
+            "ES-EN",
+            "国漫",
+            "中文配音",
+            "简繁内封",
             "Show Complete Series + Specials",
             "sample (Intro)",
             "[05.5v2]",

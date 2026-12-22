@@ -356,5 +356,19 @@
   {"file": "[Group] Title [01-18 Fin][1080p]", "name": "Title", "first": 1, "episode": 18, "batch": true, "group": "Group"},
   {"file": "Title S01E05 1080p WEB-DL [Varyg]", "name": "Title", "season": 1, "episode": 5, "group": "Varyg"},
   {"file": "[Group] 【OSHI NO KO】 Season 2 - 05 [1080p].mkv", "name": "OSHI NO KO", "season": 2, "episode": 5, "group": "Group"},
-  {"file": "[One Pace][1097-1098] Egghead 23 [1080p][A2AF36C9].mkv", "name": "Egghead", "episode": 23, "group": "One Pace"}
+  {"file": "[One Pace][1097-1098] Egghead 23 [1080p][A2AF36C9].mkv", "name": "Egghead", "episode": 23, "group": "One Pace"},
+  {"file": "Grand Blue S02 [2025] COMPLETE 1080p BDRip x265 FLAC 2.0 Kira [SEV]", "name": "Grand Blue S02 (2025)", "title": "Grand Blue", "season": 2, "year": 2025, "batch": true, "group": "SEV"},
+  {"file": "Title.S01.COMPLETE.1080p.WEB-DL.H.264-GRP", "name": "Title S01", "title": "Title", "season": 1, "batch": true, "group": "GRP"},
+  {"file": "[Group] Title 2nd Season Complete [1080p]", "name": "Title 2nd Season", "title": "Title", "season": 2, "batch": true, "group": "Group"},
+  {"file": "[Group] Title (2019) [Complete] [1080p]", "name": "Title (2019)", "title": "Title", "year": 2019, "batch": true, "group": "Group"},
+  {"file": "[Group] Title Advent Children Complete [BD 1080p].mkv", "name": "Title Advent Children Complete", "group": "Group"},
+  {"file": "[Group] Title (2009) Complete Edition [BD 1080p].mkv", "name": "Title (2009)", "title": "Title", "year": 2009, "group": "Group"},
+  {"file": "[台配] 火影忍者 V4 (Naruto + Shippuden) (1-720) (Taiwanese Mandarin Chinese Dub) [國語]", "name": "火影忍者", "first": 1, "episode": 720, "version": 4, "batch": true, "group": "台配"},
+  {"file": "[Group] Title (720-1080) [BD]", "name": "Title", "group": "Group"},
+  {"file": "Title dvdremux", "name": "Title"},
+  {"file": "[Shridhuu][1080p] Renegade Immortal - 仙逆 - Xian Ni - EP172", "name": "Renegade Immortal - 仙逆 - Xian Ni", "title": "Renegade Immortal", "episode": 172, "group": "Shridhuu"},
+  {"file": "[One Pace][1097-1098] Egghead 23 - Extended Cut [1080p][8CDE785C].mkv", "name": "Egghead", "episode": 23, "group": "One Pace"},
+  {"file": "[Group] Title 86 - Subtitle [01-12][1080p]", "name": "Title 86 - Subtitle", "title": "Title 86 Subtitle", "first": 1, "episode": 12, "batch": true, "group": "Group"},
+  {"file": "[Commie] Haikyuu!! The Movie - Battle of the Garbage Dumpster v2 [BD 720p AAC] [9AF72721].mkv", "name": "Haikyuu!! The Movie - Battle of the Garbage Dumpster", "title": "Haikyuu The Movie Battle of the Garbage Dumpster", "version": 2, "format": "MOVIE", "group": "Commie"},
+  {"file": "[Group] Title - 12 [Complete][1080p].mkv", "name": "Title", "episode": 12, "group": "Group"}
 ]
