@@ -57,6 +57,8 @@ const MAX_DROPPED_WORDS: usize = 3;
 const MIN_TAIL_LETTERS: usize = 10;
 /// and this many words.
 const MIN_SUBTITLE_WORDS: usize = 3;
+/// An episode of a season folder with this number is counted from the show's first.
+const LONGER_THAN_A_SEASON: u32 = 100;
 
 /// An AniList entry, with what tells it from others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -534,6 +536,26 @@ fn part_as_episode(first: &Media, file: &FileInfo) -> Option<u32> {
     .then_some(part)
 }
 
+/// The entry AniList names as a season where the file says "Part 2", alone or in a folder of that
+/// season, when no entry is called that part.
+fn part_called_season<'e>(
+    entries: impl Iterator<Item = &'e Entry> + Clone,
+    file: &FileInfo,
+) -> Option<Hit> {
+    let part = file.part.filter(|&part| part > 1)?;
+    let of_the_folder = file.folder_season && file.season == Some(part);
+    if file.format.is_some() || !(file.season.is_none() || of_the_folder) {
+        return None;
+    }
+    if entries.clone().any(|own| own.names_part(&file.title, part)) {
+        return None;
+    }
+    let named = |own: &&Entry| own.is_season() && own.names_season(&file.title, part);
+    let season = entries.into_iter().find(named)?;
+    let fits = season.count().is_none_or(|count| file.episode <= count);
+    fits.then(|| hit(season, file.episode)).flatten()
+}
+
 fn is_subtitle(text: &str) -> bool {
     text.contains(' ') || text.chars().count() >= MIN_LETTERS
 }
@@ -551,8 +573,11 @@ fn with_alt_title(results: Vec<Entry>, file: &FileInfo) -> Vec<Entry> {
         .or_else(|| {
             // "Show Movie 01 - Subtitle", "Show OVA - Subtitle": the film or OVA that carries the
             // subtitle
+            // "Reboot - The Lost Tower" is "Show Reboot the Movie: The Lost Tower" on AniList
+            let phrase = || results.iter().find(|entry| entry.has_phrase(alt));
+            let spread = || results.iter().find(|entry| entry.has_words(alt));
             (file.format.is_some() && is_subtitle(alt))
-                .then(|| results.iter().find(|entry| entry.has_phrase(alt)))
+                .then(|| phrase().or_else(spread))
                 .flatten()
         });
     named.map_or_else(|| results.clone(), |entry| put_first(entry, &results))
@@ -1195,7 +1220,9 @@ impl<'c, C: Catalogue> Client<'c, C> {
         }
         let first = first_word(&file.title);
         let pools = self.search(alt, file.year, formats)?;
-        let named = |entry: &&Entry| entry.has_phrase(alt) && entry.is_named(first);
+        let named = |entry: &&Entry| {
+            (entry.has_phrase(alt) || entry.has_words(alt)) && entry.is_named(first)
+        };
         let mut found: Vec<Entry> = pools.all.iter().filter(named).cloned().collect();
         found.extend(results);
         Ok(found)
@@ -1302,11 +1329,16 @@ impl<'c, C: Catalogue> Client<'c, C> {
                 self.absolute_from_base(file)?,
                 self.tail_season(file, formats)?,
             );
+            // "Season 17/Show - 372": no season is that long, so the number is the whole show's
+            if file.episode >= LONGER_THAN_A_SEASON {
+                first_hit!(self.without_folder_season(file)?);
+            }
             return Err(Unresolved::NotFound);
         };
 
         let query = file.query();
         let all = &self.search(&query, file.year, formats)?.all;
+        first_hit!(part_called_season(results.iter().chain(all), file));
         let names_entry = later_season(file) || file.part.is_some();
         // "Fairy Tail (2018)" is how AniList names that series, not a later season of "Fairy Tail"
         let dated = file.year.filter(|_| !names_entry).and_then(|year| {

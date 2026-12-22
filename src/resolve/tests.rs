@@ -1143,6 +1143,29 @@ mod folders {
         );
     }
 
+    /// A low number may be the season's own, which AniList can't place.
+    #[test]
+    fn long_number_in_a_season_folder_is_the_whole_shows() {
+        let fake = Fake::shelf(vec![("Show", vec![media(1, 500)])]);
+        assert_eq!(find(&fake, &in_folder(17, 372)), (1, 372));
+        fail(&fake, &in_folder(17, 11));
+    }
+
+    #[test]
+    fn part_that_anilist_calls_a_season() {
+        let fake = Fake::all(vec![media(1, 13), media(2, 13).called("Show 2")]);
+        let part = FileInfo {
+            part: Some(2),
+            ..show(13)
+        };
+        assert_eq!(find(&fake, &part), (2, 13));
+        let in_its_folder = FileInfo {
+            part: Some(2),
+            ..in_folder(2, 13)
+        };
+        assert_eq!(find(&fake, &in_its_folder), (2, 13));
+    }
+
     #[test]
     fn extra_in_a_season_folder_is_not_counted_from_the_first_season() {
         let ova = media(5, 1).kind(Format::Ova).called("Show");
@@ -1305,6 +1328,19 @@ mod one_offs {
         let file = FileInfo {
             alt_title: Some("Tabidachi no Yoake".to_owned()),
             ..of_kind(Format::Movie, 1)
+        };
+        assert_eq!(id(&fake, &file), 2);
+    }
+
+    #[test]
+    fn subtitle_of_a_film_may_be_spread_over_its_name() {
+        let fake = Fake::all(vec![
+            film(1, "Show: The Hidden Ruins"),
+            film(2, "Show Reboot the Movie: The Lost Tower"),
+        ]);
+        let file = FileInfo {
+            alt_title: Some("Reboot The Lost Tower".to_owned()),
+            ..of_kind(Format::Movie, 7)
         };
         assert_eq!(id(&fake, &file), 2);
     }
