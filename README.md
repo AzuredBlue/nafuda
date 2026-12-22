@@ -6,7 +6,7 @@ Reads anime release names, and finds which AniList entry and episode a file is. 
 
 ```toml
 [dependencies]
-nafuda = { git = "https://github.com/AzuredBlue/nafuda", tag = "v0.2.0" }
+nafuda = { git = "https://github.com/AzuredBlue/nafuda", tag = "v0.2.1" }
 ```
 
 ## Reading a name
@@ -46,6 +46,14 @@ The patterns compile when they are first needed, which takes less than a millise
 1. Add the name to `tests/data/names.json` with what it should say. A field you leave out must be empty.
 2. Change the rule in `src/release.rs`. Every rule there has an example of the names it is for.
 3. Run `cargo test`. The other names must still read the same.
+
+To check the rules on real names, read every title Kisetsu has seen in its feeds, which it keeps for 30 days:
+
+```sh
+sqlite3 -readonly ~/.config/kisetsu/kisetsu.db "SELECT DISTINCT title FROM feed_items ORDER BY id" | cargo run -q --example read > before.txt
+```
+
+Do it again into another file after changing a rule, and `diff` the two.
 
 | File | What it holds |
 |---|---|
