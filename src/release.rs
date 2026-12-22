@@ -190,7 +190,7 @@ patterns! {
     /// episode.
     TECH: Search = concat!(
         r"(?i)\b(?:\d{3,4}[pi]|\d{3,4}x\d{3,4}|4K|[xh][. ]?26[45]|HEVC|AVC|AV1|10[- ]?bits?|Hi10P?|Blu-?Ray|BDRip|BDRemux",
-        r"|BD|WEB-?DL|WEB-?Rip|HDTV|DVD(?:Rip)?|Remux)\b",
+        r"|BD|WEB-?DL|WEB-?Rip|HDTV|DVD(?:Rip)?|Remux|DTS(?:-HD)?|TrueHD|LPCM|DDP?\+?\s?\d\.\d)\b",
     );
     EXTRA_TOKEN: Search = concat!("(?i)", extra_token!());
     EXTRA_PHRASE: Search = concat!("(?i)", extra_phrase!());
@@ -221,7 +221,9 @@ patterns! {
     /// for ("2.0" is audio, "- 3.33 You Can (Not) Redo" a film's number). Also "Magikarte 02.5",
     /// "OVA3.5", and "- 04.1" after a zero-padded number.
     DECIMAL_EPISODE: Search["9.9"] = concat!(
-        r"(?i)(?:\b(?:S(?P<season>\d{1,2}) ?)?E(?:P|pisode)?\.?\s*|\s-\s|\bOVA\s?|(?<=\s)(?=0\d{1,2}\.))",
+        r"(?i)(?:\b(?:S(?P<season>\d{1,2}) ?)?E(?:P|pisode)?\.?\s*|\s-\s|\bOVA\s?|(?<=\s)(?=0\d{1,2}\.)",
+        // "Title 12.5 [1080p]": nothing but the technical words after it
+        r"|(?<=[^\s.\d][\s.])(?=\d{1,3}\.5(?:v\d+)?[\s.]*(?:$|[\[(\x00]|\d{3,4}p)))",
         r"(?P<ep>\d+)\.(?P<dec>5|(?<=0\d\.)\d)(?:v(?P<ver>\d+))?(?=[\s(\[\x00]|\.(?!\d\b)|$)",
     );
     /// "S01E05", "S01E05v2", "S01E01E02", "S01E01-03".
@@ -234,12 +236,12 @@ patterns! {
     SEASON_NUMBER: Search["s_9", "n_9"] = r"(?i)\b(?:Season\s*|S)(?P<season>\d{1,2})(?:\s+|\s*-\s*)(?P<ep>\d{1,4})(?:\s?v(?P<ver>\d+))?(?!\w)";
     /// "E05", "EP05v2", "Episode 5", "Episode 121-125", "Ep. 1-5", "Episodio 009", "Episode - 07".
     EPISODE_WORD: Search["e_9", "p_9", "o_9"] = concat!(
-        r"(?i)\b(?:(?:E|EP)\.?\s*|(?:Episode|Episodio|Episódio|Épisode|Folge|Cap[ií]tulo)\.?\s*(?:-\s*)?)(?P<ep>\d{1,4})",
+        r"(?i)\b(?!(?<=\d-)E\s)(?:(?:E|EP)\.?\s*|(?:Episode|Episodio|Episódio|Épisode|Folge|Cap[ií]tulo)\.?\s*(?:-\s*)?)(?P<ep>\d{1,4})",
         r"(?:v(?P<ver>\d+))?",
         r"(?:[-~](?:E(?:P|pisode)?\.?\s*)?(?P<last>\d{1,4}))?(?!\w)",
     );
-    /// "第05话", "#05", "#01v2", "#1-4".
-    EPISODE_MARK: Search["#", "第"] = r"(?:第\s*|#\s*)(?P<ep>\d{1,4})(?:v(?P<ver>\d+))?(?:[-~](?P<last>\d{1,4}))?(?:\s*[话話集回]|(?!\w))";
+    /// "第05话", "#05", "#01v2", "#1-4"; "Show #1 05" is episode 5 of "Show #1".
+    EPISODE_MARK: Search["#", "第"] = r"(?:第\s*|#\s*)(?!\d+\s+0\d)(?P<ep>\d{1,4})(?:v(?P<ver>\d+))?(?:[-~](?P<last>\d{1,4}))?(?:\s*[话話集回]|(?!\w))";
     /// "Vol 2 06 Title": the number after a disc is the episode.
     VOLUME_EPISODE: Search["vol"] = r"(?i)\bVol(?:ume)?\.?\s*\d+\s+(?P<ep>0\d|[1-9]\d)(?!\w)";
     DASH_EPISODE: Search["- ", "~ "] = concat!(dash_head!(), r"(?:\s*[-~+&]\s*(?P<last>\d{1,4})(?:[a-c]|v\d+)?)?(?![\w.])");
@@ -270,6 +272,8 @@ patterns! {
     );
     /// "Detective Conan Movie 26" is part of the title.
     NUMBERED_WORD: Search = r"(?i)\b(?:Movies?|Film|Part|Pt|Vol|Volume|No|Cour)\.?\s*$|&\s*$";
+    /// "Frieren 05 - 1000 Years Later": the padded number before a dash.
+    PADDED_END: Search = r"(?i)(?<=\S\s)(?P<ep>0\d{1,2})(?:\s?v(?P<ver>\d+))?\s*$";
     LEADING_EPISODE: Start = r"(?i)\s*(?P<ep>0\d{1,3}|[1-9]\d{1,2}|[1-9](?=\s+-\s+))(?:v\d+)?(?:\s+-\s+|\.\s+|(?<=\b0\d)\s+)(?=\S)";
     /// "Monster 34 - At the End of Darkness", "The Animatrix 08 A Detective Story".
     TITLE_NUMBER_DASH: Search = r"(?<=\S\s)(?P<ep>0\d{1,2}|[1-9]\d{1,3})(?:v\d+)?\s+-\s+(?=[^\W\d])";
@@ -331,7 +335,7 @@ patterns! {
     WRAPPED: Full = r"\s*\[(?P<inner>[^\[\]]+)\]\s*";
     HYPHENS_FOR_SPACES: Search = r"-\d{1,4}-";
     WORD: Search = r"\S+";
-    VERSION: Search["v9", "ver", "v 9"] = r"(?i)[\[(]v(?P<n>\d{1,2})[\])]|\b(?:v|ver\.?\s*|version\s*)(?P<bare>\d{1,2})\b";
+    VERSION: Search["v9", "ver"] = r"(?i)(?:\b|(?<=\d))(?:v|ver\.?\s*|version\s*)(?P<n>\d{1,2})\b";
     REPACK: Search["repack", "proper"] = r"\b(?:(?i:REPACK)(?P<n>\d*)|PROPER)\b";
     /// "Collection" only counts in brackets: titles have the word ("Kantai Collection").
     BATCH: Search["batch", "complete", "collection"] = r"(?i)\b(?:batch|complete\s+(?:series|season))\b|[\[(]\s*collection\s*[\])]";
@@ -578,19 +582,26 @@ fn spaced(name: &str) -> String {
         }
         _ => None,
     };
+    // A group keeps its own spelling: "[A_B]_Show_-_05"
+    let group = if name.starts_with('[') {
+        name.find(']').unwrap_or(0)
+    } else {
+        0
+    };
+    let kept = |at: usize| at < group || Some(at) == own;
     name.char_indices()
-        .map(|(at, c)| if c == '_' && Some(at) != own { ' ' } else { c })
+        .map(|(at, c)| if c == '_' && !kept(at) { ' ' } else { c })
         .collect()
 }
 
 /// The version of a release that doesn't give it with the episode.
 fn release_version(text: &str) -> Option<u32> {
     if let Some(found) = VERSION.find(text) {
-        return found.number("n").or_else(|| found.number("bare"));
+        return found.number("n");
     }
     let repack = REPACK.find(text)?;
-    let again = repack.get("n").filter(|digits| !digits.is_empty());
-    Some(again.and_then(number).map_or(2, |n| n.saturating_add(1)))
+    let again = repack.get("n").and_then(|digits| digits.parse().ok());
+    Some(again.map_or(2, |n: u32| n.saturating_add(1)))
 }
 
 /// Dots separate words in scene names ("Clannad.2007.S01E01"), but not in "Dr. Stone".
@@ -600,11 +611,24 @@ fn unscene(text: &str) -> String {
         return text.to_owned();
     }
     WORD.replace(text, |word| {
-        if dots(word.text()) >= 2 {
-            word.text().replace('.', " ")
-        } else {
-            word.text().to_owned()
+        let word = word.text();
+        if dots(word) < 2 {
+            return word.to_owned();
         }
+        // "Title.12.5.1080p" keeps the dot of its episode
+        let decimal = DECIMAL_EPISODE
+            .find(word)
+            .and_then(|found| found.span("dec"))
+            .map(|(digit, _)| digit - 1);
+        word.char_indices()
+            .map(|(at, c)| {
+                if c == '.' && Some(at) != decimal {
+                    ' '
+                } else {
+                    c
+                }
+            })
+            .collect()
     })
 }
 
@@ -654,14 +678,22 @@ fn extract_groups(text: &str) -> (String, Vec<String>, Option<String>) {
 /// Years Quest - 05"), and a spaced range must end the text ("Naruto - 116 - 360 Degrees" is
 /// episode 116).
 fn dash_match(text: &str) -> Option<Found<'_>> {
-    let mut first = None;
-    for mut found in DASH_EPISODE.find_all(text) {
-        let ends_text = |found: &Found<'_>| {
-            text[found.end()..].trim_start().starts_with([GAP, '+'])
-                || text[found.end()..].trim_start().is_empty()
-        };
+    let (mut settled, mut first) = (None, None);
+    let ends_text = |found: &Found<'_>| {
+        let rest = text[found.end()..].trim_start();
+        rest.is_empty() || rest.starts_with([GAP, '+'])
+    };
+    let mut from = 0;
+    while let Some(mut found) = DASH_EPISODE.find_from(text, from) {
+        from = found.end();
         if let (Some((last, _)), Some((_, episode))) = (found.span("last"), found.span("ep")) {
-            if !ends_text(&found) && text[episode..last].contains(char::is_whitespace) {
+            let between = &text[episode..last];
+            // "Title - 2 - 05", "Title - 2024 - 05": the first number is the title's
+            if ends_text(&found) && between == " - " && !is_padded(&found) {
+                from = episode;
+                continue;
+            }
+            if !ends_text(&found) && between.contains(char::is_whitespace) {
                 let start = found.start();
                 found = DASH_SINGLE
                     .find_from(text, start)
@@ -671,15 +703,25 @@ fn dash_match(text: &str) -> Option<Found<'_>> {
         }
         // "- 3-nen Z-gumi - 02": a hyphen glued to a word goes on with the title
         let mut rest = text[found.end()..].trim_start().chars();
-        let settled = ends_text(&found)
-            || (matches!(rest.next(), Some('-' | '~'))
-                && !rest.next().is_some_and(char::is_alphabetic));
-        if settled {
+        let title_ends =
+            matches!(rest.next(), Some('-' | '~')) && !rest.next().is_some_and(char::is_alphabetic);
+        // "Show - 100 - The Movie - 05", "Ranma - 1-2 - 05": unless padded, a number that ends the
+        // text outranks it
+        if ends_text(&found) || (title_ends && is_padded(&found)) {
             return Some(found);
         }
-        first = first.or(Some(found));
+        if title_ends {
+            settled = settled.or(Some(found));
+        } else {
+            first = first.or(Some(found));
+        }
     }
-    first
+    settled.or(first)
+}
+
+/// "05", and not "5" or "100".
+fn is_padded(found: &Found<'_>) -> bool {
+    found.get("ep").is_some_and(|ep| ep.starts_with('0'))
 }
 
 fn find_marker(text: &str) -> Option<Marker> {
@@ -700,15 +742,28 @@ fn find_marker(text: &str) -> Option<Marker> {
         }
     }
     let (mut kind, mut found) = best?;
-    // "Fairy Tail - 100 Years Quest - S01E01": a number followed by words is part of the title when
-    // a real marker follows
-    if kind == MarkerKind::Dash
-        && text[found.end()..]
-            .trim_start()
-            .starts_with(char::is_alphabetic)
-    {
-        if let Some(later) = SEASON_EPISODE.find_from(text, found.end()) {
-            (kind, found) = (MarkerKind::SeasonEpisode, later);
+    if kind == MarkerKind::Dash {
+        let rest = text[found.end()..].trim_start();
+        let words = rest.starts_with(char::is_alphabetic);
+        let later = |pattern: &Pattern| pattern.find_from(text, found.end());
+        let ends = |later: &Found<'_>| text[later.end()..].trim_matches([' ', GAP]).is_empty();
+        let better = if let Some(later) = later(&SEASON_EPISODE).filter(|_| words) {
+            // "Fairy Tail - 100 Years Quest - S01E01": a number followed by words is part of the
+            // title when a real marker follows
+            Some((MarkerKind::SeasonEpisode, later))
+        } else if words {
+            // "Frieren 05 - 1000 Years Later"
+            PADDED_END
+                .find(&text[..found.start()])
+                .map(|number| (MarkerKind::Other, number))
+        } else {
+            // "Show - 2 - Arc E05"
+            later(&EPISODE_WORD)
+                .filter(|later| !is_padded(&found) && ends(later))
+                .map(|later| (MarkerKind::EpisodeWord, later))
+        };
+        if let Some(better) = better {
+            (kind, found) = better;
         }
     }
     Some(Marker {
@@ -789,8 +844,9 @@ fn is_resolution(value: u32) -> bool {
     matches!(value, 360 | 480 | 540 | 576 | 720 | 1080 | 1440 | 2160)
 }
 
+/// A year, or the one a title is set in: "Yamato 2199".
 fn is_year_like(value: u32) -> bool {
-    (1950..=2039).contains(&value)
+    (1950..=2199).contains(&value)
 }
 
 /// The episode of a number on its own, unless it is more likely a resolution or a year.
@@ -800,12 +856,8 @@ fn bare_episode(found: &Found<'_>) -> Option<u32> {
     (!is_resolution(value) && !(four_digits && is_year_like(value))).then_some(value)
 }
 
-/// The first number of a range that goes up. "Show - 2 - 05" is no range: the 2 is the title's.
+/// The first number of a range that goes up.
 fn first_of_range(found: &Found<'_>) -> Option<u32> {
-    if found.text().trim_start().starts_with('-') && found.text().trim_start()[1..].contains(" - ")
-    {
-        return None;
-    }
     let first = found.number("ep")?;
     (found.number("last")? > first && first > 0).then_some(first)
 }
@@ -1114,6 +1166,10 @@ fn analyse(part: &str, groups: &[String], folder: bool) -> Segment {
             None => name.push(c),
         }
     }
+    // "Title.S01E01": the dot belongs to neither
+    if name_end == region.len() && marker.is_some() {
+        name.truncate(name.trim_end_matches('.').len());
+    }
     segment.name = clean_name(&name);
     segment.marks = TITLE_MARKS
         .find(&words)
@@ -1138,7 +1194,12 @@ fn analyse(part: &str, groups: &[String], folder: bool) -> Segment {
         segment.format = segment.format.or(Some(format));
     }
     if !folder {
-        let extra_title = EXTRA_TITLE.find(&segment.title).map(|found| found.start());
+        // "Happy Ending - 05" is an episode, "Jetix Opening" is not
+        let whole_word = |word: &str| ["opening", "ending"].contains(&&*word.to_lowercase());
+        let extra_title = EXTRA_TITLE
+            .find(&segment.title)
+            .filter(|found| !(segment.marked && whole_word(found.text())))
+            .map(|found| found.start());
         if let Some(at) = extra_title {
             segment.extra = true;
             segment.title = segment.title[..at].trim().to_owned();
@@ -1156,6 +1217,7 @@ fn analyse(part: &str, groups: &[String], folder: bool) -> Segment {
                 let own_title = clean_title(after);
                 if has_latin(&own_title) {
                     segment.title = format!("{} {own_title}", segment.title);
+                    segment.name = format!("{} {own_title}", segment.name);
                     segment.episode = Some(1);
                 }
             }
@@ -1206,15 +1268,32 @@ fn trailing_value(found: &Found<'_>) -> Option<u32> {
 /// Without a leading zero it needs a title before it, and not "Movie 26"; a single digit also needs
 /// a checksum after it ("Eve no Jikan 2 [88F4F7F0]"), and a year or resolution is never an episode.
 fn trailing_episode<'t>(region: &'t str, groups: &[String]) -> Option<Found<'t>> {
-    let found = PADDED_EPISODE.find(region)?;
+    // "Ranma 1-2 (2024) 2nd Season 04": the title has a half, "1/2"
+    let half = |found: &Found<'_>| found.get("ep") == Some("1") && found.get("last") == Some("2");
+    let found = PADDED_EPISODE
+        .find_all(region)
+        .into_iter()
+        .find(|found| !half(found))?;
     let episode = found.get("ep").unwrap_or_default();
+    let before = &region[..found.start()];
+    // "Gundam 0079"
+    if episode.len() == 4 && before.to_lowercase().trim_end().ends_with("gundam") {
+        return None;
+    }
     if episode.starts_with('0') {
         return Some(found);
     }
-    let before = &region[..found.start()];
+    // "Mob Psycho 100 (2016)"
+    let dated = || {
+        region[found.end()..].starts_with(GAP)
+            && groups
+                .get(before.matches(GAP).count())
+                .is_some_and(|group| GROUP_YEAR.is_match(group.trim()))
+    };
     if before.trim_matches(is_leading).is_empty()
         || NUMBERED_WORD.is_match(before)
         || bare_episode(&found).is_none()
+        || dated()
     {
         return None;
     }
@@ -1287,7 +1366,7 @@ fn fall_back(
         return Some(0);
     }
     if let Some(found) = LONE_NUMBER.find(region.replace(GAP, " ").trim()) {
-        segment.episode = found.number("ep");
+        segment.episode = found.number("ep").filter(|&value| !is_resolution(value));
         return Some(0);
     }
     let (episode, at, title) =

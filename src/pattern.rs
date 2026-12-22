@@ -249,6 +249,47 @@ mod tests {
         }
     }
 
+    /// Names strung together at random from the pieces the patterns look for.
+    #[test]
+    fn a_need_never_hides_a_match() {
+        const PIECES: &str = " | | | |-|-|.|.|_|[|]|(|)|~|+|&|#|\t|\0|0|1|2|5|05|10|100|1999|2024|a|b|é|第|話|期|\
+            E|e|EP|ep|Ep.|Episode|Episodio|Épisode|Folge|Capítulo|S|s|S2|s01|Season|Saison|Temporada|\
+            Staffel|2nd|3rd|st|II|iii|IV|Part|Vol|Volume.|Movie|- movie|Film|of|v|v2|V|ver|version|\
+            REPACK|proper|PROPER|Batch|complete|Series|collection|(Collection)|OVA|OAD|SP|Special|\
+            Specials |EX|x|2x05|12.5|04.1| - 05| - 01-02 | -011 |S01E05|s01ova02|S2 - 05|#01|1080p|\
+            Movie 01 of 03|2nd Season|Vol 2 06| - Special - ";
+        let pieces: Vec<&str> = PIECES.split('|').collect();
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut next = |below: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            usize::try_from(state % below as u64).unwrap()
+        };
+        let names: Vec<String> = (0..20_000)
+            .map(|_| {
+                let length = 1 + next(9);
+                (0..length).map(|_| pieces[next(pieces.len())]).collect()
+            })
+            .collect();
+        let all = [
+            crate::release::patterns(),
+            crate::path::patterns(),
+            crate::resolve::patterns(),
+        ];
+        for pattern in all.concat().iter().filter(|own| !own.needs.is_empty()) {
+            let regex = pattern.regex().unwrap();
+            let matching: Vec<&String> = names
+                .iter()
+                .filter(|name| regex.is_match(name).unwrap_or(false))
+                .collect();
+            assert!(!matching.is_empty(), "no name tests {}", pattern.source);
+            for name in matching {
+                assert!(pattern.may_match(name), "{name:?} in {}", pattern.source);
+            }
+        }
+    }
+
     #[test]
     fn digits_are_ascii_ones() {
         assert_eq!(
