@@ -191,7 +191,7 @@ mod tests {
     /// The names of the test data, some strung together at random from the pieces that the patterns
     /// look for, and what neither has.
     fn names() -> Vec<String> {
-        const OTHERS: [&str; 18] = [
+        const OTHERS: [&str; 21] = [
             "ES-EN",
             "国漫",
             "中文配音",
@@ -210,6 +210,9 @@ mod tests {
             "Season 2 (Part 1) - Some Arc",
             "Show Season 1",
             "Show x2",
+            "01-24TV全集+SP",
+            "第05话",
+            "179. Amagai vs. Gotei 13",
         ];
         const PIECES: &str = " | | | |-|-|.|.|_|[|]|(|)|~|+|&|#|\t|\0|0|1|2|5|05|10|100|1999|2024|a|b|é|第|話|期|\
             E|e|EP|ep|Ep.|Episode|Episodio|Épisode|Folge|Capítulo|S|s|S2|s01|Season|Saison|Temporada|\

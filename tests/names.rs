@@ -114,6 +114,12 @@ fn generic_folder_is_not_the_title() {
         let alone = read(&format!("{folder}/S01E13-The Challengers [6DE3F599].mkv"));
         assert_eq!(alone.title, folder);
     }
+    let arc = "04. Sample Arc (Filler)/[Foobar] 091. The Reviving Power.mkv";
+    assert_eq!(
+        read(&format!("Sample Show/Anime/{arc}")).title,
+        "Sample Show"
+    );
+    assert_eq!(read(arc).title, "Sample Arc");
 }
 
 /// "01. Angel Beats! (2010) [BD …][kuchikirukia].mkv" took the uploader's name for the show.
@@ -395,6 +401,13 @@ fn leading_number_keeps_the_text_after_it_as_a_last_resort() {
     assert_eq!((release.title, release.episode), (None, Some(3)));
     assert_eq!(release.episode_title.as_deref(), Some("Sample Show"));
     assert_eq!(parse_release("E12 - Welcome.mkv").episode_title, None);
+    for (name, episode) in [
+        ("[Group] 179. This vs. Squad 13.mkv", 179),
+        ("[Group] 374. The Shooting Star (Zero Mix).mkv", 374),
+    ] {
+        let release = parse_release(name);
+        assert_eq!((release.title, release.episode), (None, Some(episode)));
+    }
 }
 
 #[test]
@@ -450,6 +463,11 @@ fn other_name_of_the_show() {
             "[Foobar] Sample Show (The Other Name) - OVA (WEB 1080p) [B489060A].mkv",
             "Sample Show",
             "The Other Name",
+        ),
+        (
+            "Sample Collection/3.Sample Show Movies/11 - The Lost Tower.mkv",
+            "Sample Show",
+            "The Lost Tower",
         ),
     ] {
         let file = read(path);

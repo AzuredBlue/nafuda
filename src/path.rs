@@ -13,12 +13,12 @@ patterns! {
     /// does an OVA's or a special's: "Show OVA - Brother, Sister, Lover", "Show SP4 - At Work".
     MOVIE_SUBTITLE: Search = concat!(
         r"(?i)\b(?:Movie\s*(?:-\s*)?#?\d{1,2}|(?:OVA|OAD|ONA|Specials?|SP)\s*\d{0,2})(?:\s*\(\d{4}\))?\s*-\s*",
-        r"(?P<subtitle>[^\W\d_][^\[\(]+)",
+        r"(?P<subtitle>(?!S\d+E\d)[^\W\d_][^\[\(]+)",
     );
     PACK_WORDS: Search = r"(?i)\b(?:complete|collection|batch|final|season|series|bd|bluray|dub|dual)\b";
     /// A folder that only sorts the files ("Show/Series/" next to "Show/OVA/"), never the show's
-    /// name.
-    GENERIC_FOLDER: Full = r"(?i)Series|TV|Anime|Episodes?|Videos?";
+    /// name; nor is a numbered arc ("Show/04. Some Arc (Filler)/").
+    GENERIC_FOLDER: Full = r"(?i)Series|TV|Anime|Episodes?|Videos?|\d{1,2}\.\s.*\bArc(?:\s*\([^)]*\))?";
     ARC_FOLDER: Full = r"(?i)Season\s*\d{1,2}\s*(?:\(Part[^)]*\))?\s*-?\s*(?P<arc>[^\W\d_][^\[\(]*)";
     /// "Show/1/", which is the season's number.
     NUMBER_FOLDER: Full = r"\d|0\d";
@@ -238,10 +238,19 @@ fn words(text: &str) -> Option<String> {
 }
 
 /// The other name of the show in the file: a bracketed one, or the title after "Movie 01 -".
-fn alt_title(name: &str, release: &Release) -> Option<String> {
+fn alt_title(name: &str, release: &Release, format: Option<Format>) -> Option<String> {
     let name = name.replace('_', " ");
     let subtitle = MOVIE_SUBTITLE.find(without_extension(&name));
-    let alt = match subtitle.as_ref().and_then(|found| found.get("subtitle")) {
+    // "Show Movies/11 - Its Subtitle.mkv": the folder names the show, and the file only the film
+    let film = release
+        .episode_title
+        .as_deref()
+        .filter(|_| release.title.is_none() && format == Some(Format::Movie));
+    let alt = match subtitle
+        .as_ref()
+        .and_then(|found| found.get("subtitle"))
+        .or(film)
+    {
         Some(subtitle) => subtitle,
         None => release
             .alt_titles
@@ -353,7 +362,7 @@ pub fn parse_path(path: &str) -> Result<FileInfo, ParseError> {
         format: details.format,
         folder_season: (details.season, details.part) != (release.season, release.part),
         absolute: release.absolute,
-        alt_title: alt_title(name, &release),
+        alt_title: alt_title(name, &release, details.format),
         folder_title: folder_title(parent, &release),
         marks: release.marks.clone(),
         arc,
