@@ -15,7 +15,7 @@ use self::series::{
     Entry, Graph, Relation, SEASON_FORMATS, Start, listed_seasons, locate_episode, main_series,
 };
 use crate::path::FileInfo;
-use crate::pattern::{Pattern, patterns as define};
+use crate::pattern::patterns as define;
 use crate::release::Format;
 
 mod own {
@@ -30,7 +30,8 @@ mod own {
 }
 use own::{EPISODE_NAME, HONORIFIC, MOVIE_NUMBER, POSSESSIVE, TIMES};
 
-pub(crate) fn patterns() -> Vec<&'static Pattern> {
+#[cfg(test)]
+pub(crate) fn patterns() -> Vec<&'static crate::pattern::Pattern> {
     [own::patterns(), names::patterns(), series::patterns()].concat()
 }
 

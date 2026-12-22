@@ -13,6 +13,7 @@
 
 mod path;
 mod pattern;
+mod regex;
 mod release;
 mod resolve;
 mod similar;
@@ -25,12 +26,3 @@ pub use resolve::{Catalogue, Media, Resolved, SearchResults, Unresolved, resolve
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct Readme;
-
-/// Drops the compiled patterns, about 2 MB, until they are needed again. Worth calling after a
-/// burst of names in a program that then sits idle; compiling them again takes about 10 ms.
-pub fn release_memory() {
-    let all = [release::patterns(), path::patterns(), resolve::patterns()];
-    for pattern in all.concat() {
-        pattern.release();
-    }
-}

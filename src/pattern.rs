@@ -1,11 +1,11 @@
-//! Regular expressions that compile on first use and can be dropped again.
+//! Regular expressions that compile on first use.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::OnceLock;
 
-use fancy_regex::{Captures, Regex};
+use crate::regex::{Regex, Slots};
 
 /// What part of the text a pattern has to match.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Anchor {
     /// Any part.
     Search,
@@ -18,25 +18,20 @@ pub(crate) enum Anchor {
 pub(crate) struct Pattern {
     source: &'static str,
     anchor: Anchor,
-    /// What a text must have for the pattern to match it, see `has_shape`; empty for no such rule.
-    needs: &'static [&'static str],
-    compiled: Mutex<Option<Arc<Regex>>>,
+    /// `None` inside if it does not compile, which the tests rule out.
+    compiled: OnceLock<Option<Regex>>,
 }
 
-/// Defines patterns as `NAME: Anchor = source;`, and `patterns()` to list them all.
-///
-/// A pattern with look-around takes microseconds to find nothing. `NAME: Anchor["s9"] = source;`
-/// runs it only on texts that have one of the shapes, which takes a fraction of that. Every match
-/// must have one.
+/// Defines patterns as `NAME: Anchor = source;`, and `patterns()` to list them all for the tests.
 macro_rules! patterns {
-    ($($(#[$doc:meta])* $visible:vis $name:ident: $anchor:ident $([$($need:literal),*])? = $source:expr;)*) => {
+    ($($(#[$doc:meta])* $visible:vis $name:ident: $anchor:ident = $source:expr;)*) => {
         $(
             $(#[$doc])*
             $visible static $name: $crate::pattern::Pattern =
-                $crate::pattern::Pattern::new($source, $crate::pattern::Anchor::$anchor)
-                    $(.needs(&[$($need),*]))?;
+                $crate::pattern::Pattern::new($source, $crate::pattern::Anchor::$anchor);
         )*
 
+        #[cfg(test)]
         pub(crate) fn patterns() -> Vec<&'static $crate::pattern::Pattern> {
             vec![$(&$name),*]
         }
@@ -47,21 +42,14 @@ pub(crate) use patterns;
 /// One match and its groups. Asking for a group the pattern does not have gives `None`, as for
 /// one that took no part in the match.
 pub(crate) struct Found<'t> {
-    captures: Captures<'t, str>,
+    all: &'t str,
     start: usize,
     end: usize,
+    names: &'static [&'static str],
+    slots: Slots,
 }
 
 impl<'t> Found<'t> {
-    fn new(captures: Captures<'t, str>) -> Option<Self> {
-        let (start, end) = captures.get(0).map(|whole| (whole.start(), whole.end()))?;
-        Some(Self {
-            captures,
-            start,
-            end,
-        })
-    }
-
     pub fn start(&self) -> usize {
         self.start
     }
@@ -71,17 +59,17 @@ impl<'t> Found<'t> {
     }
 
     pub fn text(&self) -> &'t str {
-        self.captures.get(0).map_or("", |whole| whole.as_str())
+        &self.all[self.start..self.end]
     }
 
     pub fn get(&self, group: &str) -> Option<&'t str> {
-        self.captures.name(group).map(|found| found.as_str())
+        self.span(group).map(|(start, end)| &self.all[start..end])
     }
 
     pub fn span(&self, group: &str) -> Option<(usize, usize)> {
-        self.captures
-            .name(group)
-            .map(|found| (found.start(), found.end()))
+        let index = self.names.iter().position(|name| *name == group)?;
+        let slot = 2 + 2 * index;
+        self.slots[slot].zip(self.slots[slot + 1])
     }
 
     /// A group of digits; a number too large is the largest one.
@@ -96,80 +84,55 @@ impl Pattern {
         Self {
             source,
             anchor,
-            needs: &[],
-            compiled: Mutex::new(None),
+            compiled: OnceLock::new(),
         }
     }
 
-    pub const fn needs(mut self, shapes: &'static [&'static str]) -> Self {
-        self.needs = shapes;
-        self
+    fn regex(&'static self) -> Option<&'static Regex> {
+        self.compiled
+            .get_or_init(|| Regex::new(self.source, self.anchor == Anchor::Full).ok())
+            .as_ref()
     }
 
-    fn may_match(&self, text: &str) -> bool {
-        self.needs.is_empty() || self.needs.iter().any(|shape| has_shape(text, shape))
+    pub fn is_match(&'static self, text: &str) -> bool {
+        self.find(text).is_some()
     }
 
-    fn compile(&self) -> Result<Regex, Box<fancy_regex::Error>> {
-        let source = ascii_digits(self.source);
-        let source = match self.anchor {
-            Anchor::Search => source,
-            Anchor::Start => format!(r"\A(?:{source})"),
-            Anchor::Full => format!(r"\A(?:{source})\z"),
-        };
-        Regex::new(&source).map_err(Box::new)
-    }
-
-    /// The compiled pattern; `None` if it does not compile, which the tests rule out.
-    fn regex(&self) -> Option<Arc<Regex>> {
-        let mut compiled = self.compiled.lock().unwrap_or_else(PoisonError::into_inner);
-        if compiled.is_none() {
-            *compiled = self.compile().ok().map(Arc::new);
-        }
-        compiled.clone()
-    }
-
-    pub fn release(&self) {
-        *self.compiled.lock().unwrap_or_else(PoisonError::into_inner) = None;
-    }
-
-    // A search gives up with an error only after a million steps back, and then counts as no match.
-
-    pub fn is_match(&self, text: &str) -> bool {
-        self.may_match(text)
-            && self
-                .regex()
-                .is_some_and(|regex| regex.is_match(text).unwrap_or(false))
-    }
-
-    pub fn find<'t>(&self, text: &'t str) -> Option<Found<'t>> {
+    pub fn find<'t>(&'static self, text: &'t str) -> Option<Found<'t>> {
         self.find_from(text, 0)
     }
 
     /// The first match that starts at `from` or later; look-behind sees what comes before.
-    pub fn find_from<'t>(&self, text: &'t str, from: usize) -> Option<Found<'t>> {
-        if !self.may_match(text) {
-            return None;
-        }
-        let found = self.regex()?.captures_from_pos(text, from).ok().flatten()?;
-        Found::new(found)
-    }
-
-    pub fn find_all<'t>(&self, text: &'t str) -> Vec<Found<'t>> {
-        if !self.may_match(text) {
-            return Vec::new();
-        }
-        self.regex().map_or_else(Vec::new, |regex| {
-            regex
-                .captures_iter(text)
-                .map_while(Result::ok)
-                .filter_map(Found::new)
-                .collect()
+    pub fn find_from<'t>(&'static self, text: &'t str, from: usize) -> Option<Found<'t>> {
+        let regex = self.regex()?;
+        let slots = regex.find(text, from, self.anchor != Anchor::Search)?;
+        let (start, end) = slots[0].zip(slots[1])?;
+        Some(Found {
+            all: text,
+            start,
+            end,
+            names: regex.groups(),
+            slots,
         })
     }
 
+    pub fn find_all<'t>(&'static self, text: &'t str) -> Vec<Found<'t>> {
+        let mut all = Vec::new();
+        let mut from = 0;
+        while let Some(found) = self.find_from(text, from) {
+            // `Regex` takes no pattern that matches an empty part, so this always moves on
+            from = found.end;
+            all.push(found);
+        }
+        all
+    }
+
     /// Every match replaced by what `with` returns for it.
-    pub fn replace(&self, text: &str, mut with: impl FnMut(&Found<'_>) -> String) -> String {
+    pub fn replace(
+        &'static self,
+        text: &str,
+        mut with: impl FnMut(&Found<'_>) -> String,
+    ) -> String {
         let mut out = String::with_capacity(text.len());
         let mut copied = 0;
         for found in self.find_all(text) {
@@ -181,83 +144,76 @@ impl Pattern {
         out
     }
 
-    pub fn replace_with(&self, text: &str, with: &str) -> String {
+    pub fn replace_with(&'static self, text: &str, with: &str) -> String {
         self.replace(text, |_| with.to_owned())
     }
 }
 
-/// Whether the text has the shape: "9" stands for a digit, "_" for any spaces, dots and dashes or
-/// none, and a letter for itself in either case.
-fn has_shape(text: &str, shape: &str) -> bool {
-    let (text, shape) = (text.as_bytes(), shape.as_bytes());
-    (0..text.len()).any(|from| {
-        let mut at = from;
-        shape.iter().all(|&wanted| {
-            if wanted == b'_' {
-                let gap = |b: &&u8| b.is_ascii_whitespace() || matches!(b, b'.' | b'-' | b'\x0b');
-                at += text[at..].iter().take_while(gap).count();
-                return true;
-            }
-            let fits = text.get(at).is_some_and(|&b| match wanted {
-                b'9' => b.is_ascii_digit(),
-                _ => b.eq_ignore_ascii_case(&wanted),
-            });
-            at += 1;
-            fits
-        })
-    })
-}
-
-/// The pattern with `\d` as the ASCII digits: those of every script would make it several times
-/// larger, and are no numbers to Rust.
-fn ascii_digits(source: &str) -> String {
-    let mut out = String::with_capacity(source.len());
-    let (mut in_class, mut chars) = (false, source.chars());
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => match chars.next() {
-                Some('d') if in_class => out.push_str("0-9"),
-                Some('d') => out.push_str("[0-9]"),
-                Some(other) => out.extend(['\\', other]),
-                None => out.push('\\'),
-            },
-            '[' | ']' => {
-                in_class = c == '[';
-                out.push(c);
-            }
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
+    use fancy_regex::Regex as Reference;
+
     use super::*;
 
-    #[test]
-    fn every_pattern_compiles() {
+    fn all() -> Vec<&'static Pattern> {
         let all = [
             crate::release::patterns(),
             crate::path::patterns(),
             crate::resolve::patterns(),
         ];
-        for pattern in all.concat() {
-            if let Err(error) = pattern.compile() {
+        all.concat()
+    }
+
+    #[test]
+    fn every_pattern_compiles() {
+        for pattern in all() {
+            if let Err(error) = Regex::new(pattern.source, false) {
                 panic!("{}: {error}", pattern.source);
             }
         }
     }
 
-    /// Names strung together at random from the pieces the patterns look for.
-    #[test]
-    fn a_need_never_hides_a_match() {
+    /// The same pattern in another engine, where `\d` is the digits of every script.
+    fn reference(pattern: &Pattern) -> Reference {
+        let source = pattern.source.replace(r"^\W\d", r"^\W0-9");
+        let source = source
+            .replace(r"十\d]", "十0-9]")
+            .replace(r"\s.\d]", r"\s.0-9]");
+        let source = source.replace(r"[\d.]", "[0-9.]").replace(r"\d", "[0-9]");
+        let source = match pattern.anchor {
+            Anchor::Search => source,
+            Anchor::Start => format!(r"\A(?:{source})"),
+            Anchor::Full => format!(r"\A(?:{source})\z"),
+        };
+        Reference::new(&source).unwrap()
+    }
+
+    /// The names of the test data, some strung together at random from the pieces that the patterns
+    /// look for, and what neither has.
+    fn names() -> Vec<String> {
+        const OTHERS: [&str; 14] = [
+            "Show Complete Series + Specials",
+            "sample (Intro)",
+            "[05.5v2]",
+            "S04E24",
+            "Show \0 05 - 06 \0",
+            "Show 05 \"Its Title\" \0",
+            "Season 1-3 + OVA",
+            "S01-S03",
+            "ED075920",
+            "Dual",
+            "11.Season.05",
+            "Season 2 (Part 1) - Some Arc",
+            "Show Season 1",
+            "Show x2",
+        ];
         const PIECES: &str = " | | | |-|-|.|.|_|[|]|(|)|~|+|&|#|\t|\0|0|1|2|5|05|10|100|1999|2024|a|b|é|第|話|期|\
             E|e|EP|ep|Ep.|Episode|Episodio|Épisode|Folge|Capítulo|S|s|S2|s01|Season|Saison|Temporada|\
             Staffel|2nd|3rd|st|II|iii|IV|Part|Vol|Volume.|Movie|- movie|Film|of|v|v2|V|ver|version|\
             REPACK|proper|PROPER|Batch|complete|Series|collection|(Collection)|OVA|OAD|SP|Special|\
             Specials |EX|x|2x05|12.5|04.1| - 05| - 01-02 | -011 |S01E05|s01ova02|S2 - 05|#01|1080p|\
-            Movie 01 of 03|2nd Season|Vol 2 06| - Special - ";
+            Movie 01 of 03|2nd Season|Vol 2 06| - Special - |OP|ED1|NCOP|PV|Menu|Ending|Trailer|x265|\
+            BD|WEB-DL|AAC|ÉPISODE|ß|İ|ก่|!|?|'|\"|,|TV|END|the |san|Extras|Making of|第二季|Cour";
         let pieces: Vec<&str> = PIECES.split('|').collect();
         let mut state = 0x2545_f491_4f6c_dd1du64;
         let mut next = |below: usize| {
@@ -266,46 +222,57 @@ mod tests {
             state ^= state << 17;
             usize::try_from(state % below as u64).unwrap()
         };
-        let names: Vec<String> = (0..20_000)
-            .map(|_| {
-                let length = 1 + next(9);
-                (0..length).map(|_| pieces[next(pieces.len())]).collect()
-            })
-            .collect();
-        let all = [
-            crate::release::patterns(),
-            crate::path::patterns(),
-            crate::resolve::patterns(),
-        ];
-        for pattern in all.concat().iter().filter(|own| !own.needs.is_empty()) {
-            let regex = pattern.regex().unwrap();
-            let matching: Vec<&String> = names
-                .iter()
-                .filter(|name| regex.is_match(name).unwrap_or(false))
-                .collect();
-            assert!(!matching.is_empty(), "no name tests {}", pattern.source);
-            for name in matching {
-                assert!(pattern.may_match(name), "{name:?} in {}", pattern.source);
+        let random = (0..3_000).map(|_| {
+            let length = 1 + next(9);
+            (0..length).map(|_| pieces[next(pieces.len())]).collect()
+        });
+        let data = concat!(
+            include_str!("../tests/data/names.json"),
+            include_str!("../tests/data/filenames.json"),
+            include_str!("../tests/data/hacks.json"),
+        );
+        let known = data.split('"').filter(|text| text.len() > 8);
+        let known = known.chain(OTHERS).map(str::to_owned);
+        random.chain(known).collect()
+    }
+
+    #[test]
+    fn patterns_match_as_in_another_engine() {
+        let names = names();
+        let mut untested = Vec::new();
+        for pattern in all() {
+            let reference = reference(pattern);
+            let mut matches = 0;
+            for name in &names {
+                let expected: Vec<_> = reference.captures_iter(name).map(Result::unwrap).collect();
+                let found = pattern.find_all(name);
+                let spans = |found: &Found<'_>| (found.start, found.end);
+                let expected_spans = expected.iter().map(|own| own.get(0).unwrap());
+                assert_eq!(
+                    found.iter().map(spans).collect::<Vec<_>>(),
+                    expected_spans
+                        .map(|own| (own.start(), own.end()))
+                        .collect::<Vec<_>>(),
+                    "{name:?} in {}",
+                    pattern.source
+                );
+                for (found, expected) in found.iter().zip(&expected) {
+                    for group in found.names {
+                        let own = expected.name(group).map(|own| (own.start(), own.end()));
+                        assert_eq!(
+                            found.span(group),
+                            own,
+                            "{group} of {name:?} in {}",
+                            pattern.source
+                        );
+                    }
+                }
+                matches += found.len();
+            }
+            if matches == 0 {
+                untested.push(pattern.source);
             }
         }
-    }
-
-    #[test]
-    fn digits_are_ascii_ones() {
-        assert_eq!(
-            ascii_digits(r"\d[^\W\d_]\\d[\[\d]\d"),
-            r"[0-9][^\W0-9_]\\d[\[0-9][0-9]"
-        );
-    }
-
-    #[test]
-    fn a_released_pattern_works_again() {
-        static NUMBER: Pattern = Pattern::new(r"(?P<n>\d+)", Anchor::Full);
-        assert_eq!(
-            NUMBER.find("12").and_then(|found| found.number("n")),
-            Some(12)
-        );
-        NUMBER.release();
-        assert!(NUMBER.is_match("7") && !NUMBER.is_match("7 "));
+        assert!(untested.is_empty(), "no name tests {untested:#?}");
     }
 }

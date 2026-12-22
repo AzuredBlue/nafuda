@@ -6,7 +6,7 @@ Reads anime release names, and finds which AniList entry and episode a file is. 
 
 ```toml
 [dependencies]
-nafuda = { git = "https://github.com/AzuredBlue/nafuda", tag = "v0.1.0" }
+nafuda = { git = "https://github.com/AzuredBlue/nafuda", tag = "v0.2.0" }
 ```
 
 ## Reading a name
@@ -39,7 +39,7 @@ It makes no requests itself. You give it a `Catalogue`, which searches AniList (
 
 ## Memory
 
-The patterns compile when they are first needed, which takes a few milliseconds in all, and take about 2 MB. `release_memory` drops them until the next name.
+The patterns compile when they are first needed, which takes less than a millisecond in all, and take about 40 KB. They run on a small engine of their own, `src/regex.rs`, because a general one needs 2 MB for them.
 
 ## Changing a rule
 
@@ -54,4 +54,4 @@ The patterns compile when they are first needed, which takes a few milliseconds 
 | `tests/names.rs` | Rules that need more than one name to show |
 | `src/resolve/tests.rs` | Finding the entry, with a made-up AniList |
 
-A pattern written as `NAME: Search["s9"] = ...` runs only on names that contain that shape, here an "s" before a digit. It is there for speed, and a test checks that it never hides a match.
+A test compares every pattern's matches with those of [fancy-regex](https://github.com/fancy-regex/fancy-regex), so a new pattern needs a name that it matches, in `names.json` or in the test in `src/pattern.rs`.

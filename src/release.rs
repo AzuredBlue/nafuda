@@ -183,7 +183,7 @@ patterns! {
 
     /// " - Movie" after a title only confuses the search ("Hyakuemu - Movie"), so it is dropped and
     /// becomes the format.
-    MOVIE: Search["movie"] = r"(?i)\s-\s+Movie\b";
+    MOVIE: Search = r"(?i)\s-\s+Movie\b";
     /// "Ketsu + OVA", "S01-S02+OVA+SP": what else the pack holds, not this file's format.
     PACK: Search = r"(?i)\+\s*(?=(?:OVA|ONA|OAD|SP|Specials?|Movies?|Extras?)\b)";
     /// Everything from the first technical token on is the release's encoding, never title or
@@ -220,35 +220,35 @@ patterns! {
     /// "Episode 5.5", "- 06.5": recaps and specials between episodes, which AniList has no number
     /// for ("2.0" is audio, "- 3.33 You Can (Not) Redo" a film's number). Also "Magikarte 02.5",
     /// "OVA3.5", and "- 04.1" after a zero-padded number.
-    DECIMAL_EPISODE: Search["9.9"] = concat!(
+    DECIMAL_EPISODE: Search = concat!(
         r"(?i)(?:\b(?:S(?P<season>\d{1,2}) ?)?E(?:P|pisode)?\.?\s*|\s-\s|\bOVA\s?|(?<=\s)(?=0\d{1,2}\.)",
         // "Title 12.5 [1080p]": nothing but the technical words after it
         r"|(?<=[^\s.\d][\s.])(?=\d{1,3}\.5(?:v\d+)?[\s.]*(?:$|[\[(\x00]|\d{3,4}p)))",
         r"(?P<ep>\d+)\.(?P<dec>5|(?<=0\d\.)\d)(?:v(?P<ver>\d+))?(?=[\s(\[\x00]|\.(?!\d\b)|$)",
     );
     /// "S01E05", "S01E05v2", "S01E01E02", "S01E01-03".
-    SEASON_EPISODE: Search["s9"] = r"(?i)(?:\b|(?<=[a-z]))S(?P<season>\d{1,2}) ?E(?P<ep>\d{1,4})(?:\s?v(?P<ver>\d+))?(?:(?:E|[-~]E?)(?P<last>\d{1,4}))*(?!\w)";
+    SEASON_EPISODE: Search = r"(?i)(?:\b|(?<=[a-z]))S(?P<season>\d{1,2}) ?E(?P<ep>\d{1,4})(?:\s?v(?P<ver>\d+))?(?:(?:E|[-~]E?)(?P<last>\d{1,4}))*(?!\w)";
     /// "s01ova02".
-    SEASON_OVA: Search["s9"] = r"(?i)\bS(?P<season>\d{1,2})(?P<format>OVA|OAD|SP)(?P<ep>\d{1,3})(?!\w)";
+    SEASON_OVA: Search = r"(?i)\bS(?P<season>\d{1,2})(?P<format>OVA|OAD|SP)(?P<ep>\d{1,3})(?!\w)";
     /// "2x05": season, then episode.
-    SEASON_X_EPISODE: Search["9x9"] = r"(?i)\b(?P<season>\d{1,2})x(?P<ep>\d{2,3})(?:v(?P<ver>\d+))?(?!\w)";
+    SEASON_X_EPISODE: Search = r"(?i)\b(?P<season>\d{1,2})x(?P<ep>\d{2,3})(?:v(?P<ver>\d+))?(?!\w)";
     /// "S2 02", "S2 - 02", "Season 2 - 02": the number after a season is the episode.
-    SEASON_NUMBER: Search["s_9", "n_9"] = r"(?i)\b(?:Season\s*|S)(?P<season>\d{1,2})(?:\s+|\s*-\s*)(?P<ep>\d{1,4})(?:\s?v(?P<ver>\d+))?(?:(?:\s*~\s*|-)(?P<last>\d{1,4}))?(?!\w)";
+    SEASON_NUMBER: Search = r"(?i)\b(?:Season\s*|S)(?P<season>\d{1,2})(?:\s+|\s*-\s*)(?P<ep>\d{1,4})(?:\s?v(?P<ver>\d+))?(?:(?:\s*~\s*|-)(?P<last>\d{1,4}))?(?!\w)";
     /// "E05", "EP05v2", "Episode 5", "Episode 121-125", "Ep. 1-5", "Episodio 009", "Episode - 07".
-    EPISODE_WORD: Search["e_9", "p_9", "o_9"] = concat!(
+    EPISODE_WORD: Search = concat!(
         r"(?i)\b(?!(?<=\d-)E\s)(?:(?:E|EP)\.?\s*|(?:Episode|Episodio|Episódio|Épisode|Folge|Cap[ií]tulo)\.?\s*(?:-\s*)?)(?P<ep>\d{1,4})",
         r"(?:v(?P<ver>\d+))?",
         r"(?:[-~](?:E(?:P|pisode)?\.?\s*)?(?P<last>\d{1,4}))?(?!\w)",
     );
     /// "第05话", "#05", "#01v2", "#1-4"; "Show #1 05" is episode 5 of "Show #1".
-    EPISODE_MARK: Search["#", "第"] = r"(?:第\s*|#\s*)(?!\d+\s+0\d)(?P<ep>\d{1,4})(?:v(?P<ver>\d+))?(?:[-~](?P<last>\d{1,4}))?(?:\s*[话話集回]|(?!\w))";
+    EPISODE_MARK: Search = r"(?:第\s*|#\s*)(?!\d+\s+0\d)(?P<ep>\d{1,4})(?:v(?P<ver>\d+))?(?:[-~](?P<last>\d{1,4}))?(?:\s*[话話集回]|(?!\w))";
     /// "Vol 2 06 Title": the number after a disc is the episode.
-    VOLUME_EPISODE: Search["vol"] = r"(?i)\bVol(?:ume)?\.?\s*\d+\s+(?P<ep>0\d|[1-9]\d)(?!\w)";
-    DASH_EPISODE: Search["- ", "~ "] = concat!(dash_head!(), r"(?:\s*[-~+&]\s*(?P<last>\d{1,4})(?:[a-c]|v\d+)?)?(?![\w.])");
+    VOLUME_EPISODE: Search = r"(?i)\bVol(?:ume)?\.?\s*\d+\s+(?P<ep>0\d|[1-9]\d)(?!\w)";
+    DASH_EPISODE: Search = concat!(dash_head!(), r"(?:\s*[-~+&]\s*(?P<last>\d{1,4})(?:[a-c]|v\d+)?)?(?![\w.])");
     DASH_SINGLE: Search = concat!(dash_head!(), r"(?![\w.])");
     /// "Title  -011 - Subtitle", "Title-01": the dash is glued to a zero-padded number, which keeps "-2000" and
     /// "-1" out.
-    GLUED_DASH_EPISODE: Search["-0", "~0"] = r"(?<=[\sA-Za-z])[-~](?P<ep>0\d{1,2})(?=\s|$)";
+    GLUED_DASH_EPISODE: Search = r"(?<=[\sA-Za-z])[-~](?P<ep>0\d{1,2})(?=\s|$)";
     /// "Ep.22", "E08" or "Ep.26.Sp.02.END" at the very end of what follows the technical words.
     LATE_EPISODE: Search = r"(?i)(?<!\w)(?:E|EP)\.?\s?(?P<ep>\d{1,3})(?:\s+(?:END|FIN|FINAL|SP\.?\s?\d{1,2}))*\s*$";
 
@@ -283,23 +283,23 @@ patterns! {
 
     /// Not after an ordinal: "2nd Season 13" is the second season's thirteenth episode. "Season
     /// 1-3", "S1-S2" and "s01s02" are the last season of a pack.
-    SEASON: Search["s_9", "n_9", "a_9", "l_9"] = concat!(
+    SEASON: Search = concat!(
         r"(?i)(?<![0-9](?:st|nd|rd|th)\s)\b", season_words!(), r"(?P<n>\d{1,2})(?:(?:\s*-\s*S|(?<=\d)S)(?P<last>\d{1,2}))?",
         r"(?:P(?P<p>\d{1,2}))?\b(?!\.\d)",
     );
-    SEASON_ORDINAL: Search["season"] = r"(?i)\b(?P<n>\d{1,2})(?:st|nd|rd|th)\s+Season\b(?!:\s*\w)";
+    SEASON_ORDINAL: Search = r"(?i)\b(?P<n>\d{1,2})(?:st|nd|rd|th)\s+Season\b(?!:\s*\w)";
     SEASON_CJK: Search = r"第\s*(?P<n>[一二三四五六七八九十\d]+)\s*[季期]|(?P<k>\d+)\s*[期기]";
-    SEASON_ROMAN: Search["ii", "iv"] = r"(?<!\bLupin)(?<!\bAct)(?<!\bPart)(?<!\bPt)(?<!\bPart\.)(?<!\bPt\.)(?:\s+|-)(?P<roman>II|III|IV)\s*$";
+    SEASON_ROMAN: Search = r"(?<!\bLupin)(?<!\bAct)(?<!\bPart)(?<!\bPt)(?<!\bPart\.)(?<!\bPt\.)(?:\s+|-)(?P<roman>II|III|IV)\s*$";
     PART: Search = r"(?i)\b(?:Part|Pt)\.?\s*(?P<n>\d{1,2}|[IVX]{1,4})\b";
     /// A disc's number, never part of the title.
     VOLUME: Search = r"(?i)\b(?:Vol(?:ume)?|Dis[ck])\.?\s*\d+(?:v\d+)?\b";
     /// "Seasons 1-4 + OVA + Junior High" lists more releases, "Norn9 - Norn + Nonetto" is one title.
     PLUS: Search = r"\s\+\s(?=\d|S\d|OVA|ONA|OAD|Special|Movie|Part)";
-    YEAR: Search["19", "20"] = r"(?<=\s)(?P<year>(?:19[5-9]|20[0-3])\d)(?:\s*-\s*(?:19|20)\d\d)?(?![\w%-])";
+    YEAR: Search = r"(?<=\s)(?P<year>(?:19[5-9]|20[0-3])\d)(?:\s*-\s*(?:19|20)\d\d)?(?![\w%-])";
     /// "OVA 2", "OVA 11v2", "OVA 01-19".
     FORMAT: Search = r"\b(?P<format>(?i:OVA|OAV|OAD|ONA))(?:\s?(?P<n>\d{1,2})(?:v\d+)?(?:\s?[-~]\s?(?P<last>\d{1,3}))?)?\b";
     /// "- Special 3", "SP05", and "Title Special 1" or "Title SP4" when a number follows.
-    SPECIAL: Search["sp", "ex"] = concat!(
+    SPECIAL: Search = concat!(
         r"(?:(?:^|-|\x00)\s*|(?<=\s)(?=Specials?\s?\d|Special\s+-\s|SP\d{1,3}(?!\d)))(?P<format>Specials?(?!\s+[A-Za-z])|(?i:SPE?)|EX)",
         r"(?:\s?(?P<n>\d{1,3})(?:v\d+)?(?:\s?[-~]\s?(?P<last>\d{1,3}))?)?(?!\w)",
     );
@@ -336,13 +336,13 @@ patterns! {
     WRAPPED: Full = r"\s*\[(?P<inner>[^\[\]]+)\]\s*";
     HYPHENS_FOR_SPACES: Search = r"-\d{1,4}-";
     WORD: Search = r"\S+";
-    VERSION: Search["v9", "ver"] = r"(?i)(?:\b|(?<=\d))(?:v|ver\.?\s*|version\s*)(?P<n>\d{1,2})\b";
-    REPACK: Search["repack", "proper"] = r"\b(?:(?i:REPACK)(?P<n>\d*)|PROPER)\b";
+    VERSION: Search = r"(?i)(?:\b|(?<=\d))(?:v|ver\.?\s*|version\s*)(?P<n>\d{1,2})\b";
+    REPACK: Search = r"\b(?:(?i:REPACK)(?P<n>\d*)|PROPER)\b";
     /// "Collection" only counts in brackets: titles have the word ("Kantai Collection").
-    BATCH: Search["batch", "complete", "collection"] = r"(?i)\b(?:batch|complete\s+(?:series|season))\b|[\[(]\s*collection\s*[\])]";
+    BATCH: Search = r"(?i)\b(?:batch|complete\s+(?:series|season))\b|[\[(]\s*collection\s*[\])]";
     /// "Movie 01 of 03", "Ep. 03 of 12": the number counts within a set, and the total is never the
     /// episode.
-    OF_TOTAL: Search["of"] = r"(?i)\b(?P<count>(?:Movie|Film|Ep|Episode|Part)\.?\s*\d{1,3})\s+of\s+\d{1,3}\b";
+    OF_TOTAL: Search = r"(?i)\b(?P<count>(?:Movie|Film|Ep|Episode|Part)\.?\s*\d{1,3})\s+of\s+\d{1,3}\b";
     /// "[Mites[ Title": a "[" followed by a space is a typo for "]".
     FIRST_GROUP: Start = r"\[(?P<group>[^\[\]]+)(?:\]|\[(?=\s))";
     FIRST_GROUP_WITH_BRACKET: Start = r"\[(?P<group>[^\]]*)\]";
@@ -759,7 +759,7 @@ fn find_marker(text: &str) -> Option<Marker> {
     if kind == MarkerKind::Dash {
         let rest = text[found.end()..].trim_start();
         let words = rest.starts_with(char::is_alphabetic);
-        let later = |pattern: &Pattern| pattern.find_from(text, found.end());
+        let later = |pattern: &'static Pattern| pattern.find_from(text, found.end());
         let ends = |later: &Found<'_>| text[later.end()..].trim_matches([' ', GAP]).is_empty();
         let better = if let Some(later) = later(&SEASON_EPISODE).filter(|_| words) {
             // "Fairy Tail - 100 Years Quest - S01E01": a number followed by words is part of the
@@ -1383,7 +1383,7 @@ fn fall_back(
             return Some(found.start());
         }
     }
-    let after_title = |pattern: &Pattern| {
+    let after_title = |pattern: &'static Pattern| {
         pattern
             .find(region)
             .filter(|found| !NUMBERED_WORD.is_match(&region[..found.start()]))
@@ -1495,7 +1495,7 @@ fn title_from_groups(groups: &[String]) -> String {
 /// Takes "S2" and "Part 2" out of a title found in a bracket, where `analyse` never looked.
 fn strip_season(title: &str) -> (String, Option<u32>, Option<u32>) {
     let mut title = title.to_owned();
-    let mut take = |patterns: &[&Pattern], read: fn(&Found<'_>) -> Option<u32>| {
+    let mut take = |patterns: &[&'static Pattern], read: fn(&Found<'_>) -> Option<u32>| {
         let found = patterns.iter().find_map(|pattern| pattern.find(&title))?;
         let (value, span) = (read(&found), found.start()..found.end());
         drop(found);
@@ -1654,7 +1654,7 @@ fn parse(name: &str, folder: bool) -> Release {
     } else {
         &text
     };
-    let first = |pattern: &Pattern| pattern.find(body).map(|found| found.text().to_owned());
+    let first = |pattern: &'static Pattern| pattern.find(body).map(|found| found.text().to_owned());
     Release {
         name: (!title.is_empty()).then_some(name),
         title: (!title.is_empty()).then_some(title),
