@@ -18,16 +18,23 @@ pub(crate) enum Anchor {
 pub(crate) struct Pattern {
     source: &'static str,
     anchor: Anchor,
+    /// What a text must have for the pattern to match it, see `has_shape`; empty for no such rule.
+    needs: &'static [&'static str],
     compiled: Mutex<Option<Arc<Regex>>>,
 }
 
 /// Defines patterns as `NAME: Anchor = source;`, and `patterns()` to list them all.
+///
+/// A pattern with look-around takes microseconds to find nothing. `NAME: Anchor["s9"] = source;`
+/// runs it only on texts that have one of the shapes, which takes a fraction of that. Every match
+/// must have one.
 macro_rules! patterns {
-    ($($(#[$doc:meta])* $visible:vis $name:ident: $anchor:ident = $source:expr;)*) => {
+    ($($(#[$doc:meta])* $visible:vis $name:ident: $anchor:ident $([$($need:literal),*])? = $source:expr;)*) => {
         $(
             $(#[$doc])*
             $visible static $name: $crate::pattern::Pattern =
-                $crate::pattern::Pattern::new($source, $crate::pattern::Anchor::$anchor);
+                $crate::pattern::Pattern::new($source, $crate::pattern::Anchor::$anchor)
+                    $(.needs(&[$($need),*]))?;
         )*
 
         pub(crate) fn patterns() -> Vec<&'static $crate::pattern::Pattern> {
@@ -89,8 +96,18 @@ impl Pattern {
         Self {
             source,
             anchor,
+            needs: &[],
             compiled: Mutex::new(None),
         }
+    }
+
+    pub const fn needs(mut self, shapes: &'static [&'static str]) -> Self {
+        self.needs = shapes;
+        self
+    }
+
+    fn may_match(&self, text: &str) -> bool {
+        self.needs.is_empty() || self.needs.iter().any(|shape| has_shape(text, shape))
     }
 
     fn compile(&self) -> Result<Regex, Box<fancy_regex::Error>> {
@@ -119,8 +136,10 @@ impl Pattern {
     // A search gives up with an error only after a million steps back, and then counts as no match.
 
     pub fn is_match(&self, text: &str) -> bool {
-        self.regex()
-            .is_some_and(|regex| regex.is_match(text).unwrap_or(false))
+        self.may_match(text)
+            && self
+                .regex()
+                .is_some_and(|regex| regex.is_match(text).unwrap_or(false))
     }
 
     pub fn find<'t>(&self, text: &'t str) -> Option<Found<'t>> {
@@ -129,11 +148,17 @@ impl Pattern {
 
     /// The first match that starts at `from` or later; look-behind sees what comes before.
     pub fn find_from<'t>(&self, text: &'t str, from: usize) -> Option<Found<'t>> {
+        if !self.may_match(text) {
+            return None;
+        }
         let found = self.regex()?.captures_from_pos(text, from).ok().flatten()?;
         Found::new(found)
     }
 
     pub fn find_all<'t>(&self, text: &'t str) -> Vec<Found<'t>> {
+        if !self.may_match(text) {
+            return Vec::new();
+        }
         self.regex().map_or_else(Vec::new, |regex| {
             regex
                 .captures_iter(text)
@@ -159,6 +184,28 @@ impl Pattern {
     pub fn replace_with(&self, text: &str, with: &str) -> String {
         self.replace(text, |_| with.to_owned())
     }
+}
+
+/// Whether the text has the shape: "9" stands for a digit, "_" for any spaces, dots and dashes or
+/// none, and a letter for itself in either case.
+fn has_shape(text: &str, shape: &str) -> bool {
+    let (text, shape) = (text.as_bytes(), shape.as_bytes());
+    (0..text.len()).any(|from| {
+        let mut at = from;
+        shape.iter().all(|&wanted| {
+            if wanted == b'_' {
+                let gap = |b: &&u8| b.is_ascii_whitespace() || matches!(b, b'.' | b'-' | b'\x0b');
+                at += text[at..].iter().take_while(gap).count();
+                return true;
+            }
+            let fits = text.get(at).is_some_and(|&b| match wanted {
+                b'9' => b.is_ascii_digit(),
+                _ => b.eq_ignore_ascii_case(&wanted),
+            });
+            at += 1;
+            fits
+        })
+    })
 }
 
 /// The pattern with `\d` as the ASCII digits: those of every script would make it several times

@@ -98,8 +98,12 @@ impl fmt::Display for Skip {
 pub struct Release {
     /// The show's name, without its season and with punctuation as spaces.
     pub title: Option<String>,
+    /// The show's name as written, with its season and year ("Ranma 1-2 (2024) 2nd Season").
+    pub name: Option<String>,
     /// The episode, or the last one of a range.
     pub episode: Option<u32>,
+    /// The first episode of a range ("01-12", "S01E01-E12").
+    pub first_episode: Option<u32>,
     pub season: Option<u32>,
     pub part: Option<u32>,
     pub year: Option<u32>,
@@ -110,8 +114,10 @@ pub struct Release {
     pub skip: Option<Skip>,
     pub group: Option<String>,
     pub crc: Option<String>,
-    /// The 2 of "05v2".
+    /// The 2 of "05v2" or "[v2]"; a REPACK or PROPER is 2 as well, and "REPACK2" is 3.
     pub version: Option<u32>,
+    /// It holds a whole run of episodes: it says so ("Batch"), or names more than two.
+    pub batch: bool,
     pub resolution: Option<String>,
     pub source: Option<String>,
     /// Release notes in brackets ("Dual Audio").
@@ -177,7 +183,7 @@ patterns! {
 
     /// " - Movie" after a title only confuses the search ("Hyakuemu - Movie"), so it is dropped and
     /// becomes the format.
-    MOVIE: Search = r"(?i)\s-\s+Movie\b";
+    MOVIE: Search["movie"] = r"(?i)\s-\s+Movie\b";
     /// "Ketsu + OVA", "S01-S02+OVA+SP": what else the pack holds, not this file's format.
     PACK: Search = r"(?i)\+\s*(?=(?:OVA|ONA|OAD|SP|Specials?|Movies?|Extras?)\b)";
     /// Everything from the first technical token on is the release's encoding, never title or
@@ -205,7 +211,7 @@ patterns! {
     /// "Show/Film/": the folder names the format of the files in it.
     MOVIE_FOLDER: Full = r"(?i)Movies?|Films?";
     /// Extras named for what they are: "Shiki OP", "Jetix Opening", "Series Menu - 01".
-    EXTRA_TITLE: Search = r"(?i)\b(?:OP|ED|PV|CM|Menu|Opening|Ending|Trailer|Storyboards?|Preview)(?:\s*\d+(?:v\d+)?[a-z]?)?$";
+    EXTRA_TITLE: Search = r"(?i)\b(?:OP|ED|PV|CM|Menu|Opening|Ending|Trailer|Teaser|Storyboards?|Preview|Recap)(?:\s*\d+(?:v\d+)?[a-z]?)?$";
     SAMPLE: Full = r"(?i)\s*sample\s*(?:[(\[].*)?";
     BRACKETED_DECIMAL: Search = r"\[\d{2,3}\.5(?:v\d+)?\]";
 
@@ -214,33 +220,33 @@ patterns! {
     /// "Episode 5.5", "- 06.5": recaps and specials between episodes, which AniList has no number
     /// for ("2.0" is audio, "- 3.33 You Can (Not) Redo" a film's number). Also "Magikarte 02.5",
     /// "OVA3.5", and "- 04.1" after a zero-padded number.
-    DECIMAL_EPISODE: Search = concat!(
-        r"(?i)(?:\bE(?:P|pisode)?\.?\s*|\s-\s|\bOVA\s?|(?<=\s)(?=0\d{1,2}\.))(?P<ep>\d+)\.(?P<dec>5|(?<=0\d\.)\d)(?:v\d)?",
-        r"(?=[\s(\[\x00]|$)",
+    DECIMAL_EPISODE: Search["9.9"] = concat!(
+        r"(?i)(?:\b(?:S(?P<season>\d{1,2}) ?)?E(?:P|pisode)?\.?\s*|\s-\s|\bOVA\s?|(?<=\s)(?=0\d{1,2}\.))",
+        r"(?P<ep>\d+)\.(?P<dec>5|(?<=0\d\.)\d)(?:v(?P<ver>\d+))?(?=[\s(\[\x00]|\.(?!\d\b)|$)",
     );
     /// "S01E05", "S01E05v2", "S01E01E02", "S01E01-03".
-    SEASON_EPISODE: Search = r"(?i)(?:\b|(?<=[a-z]))S(?P<season>\d{1,2}) ?E(?P<ep>\d{1,4})(?:\s?v(?P<ver>\d+))?(?:(?:E|[-~]E?)(?P<last>\d{1,4}))*(?!\w)";
+    SEASON_EPISODE: Search["s9"] = r"(?i)(?:\b|(?<=[a-z]))S(?P<season>\d{1,2}) ?E(?P<ep>\d{1,4})(?:\s?v(?P<ver>\d+))?(?:(?:E|[-~]E?)(?P<last>\d{1,4}))*(?!\w)";
     /// "s01ova02".
-    SEASON_OVA: Search = r"(?i)\bS(?P<season>\d{1,2})(?P<format>OVA|OAD|SP)(?P<ep>\d{1,3})(?!\w)";
+    SEASON_OVA: Search["s9"] = r"(?i)\bS(?P<season>\d{1,2})(?P<format>OVA|OAD|SP)(?P<ep>\d{1,3})(?!\w)";
     /// "2x05": season, then episode.
-    SEASON_X_EPISODE: Search = r"(?i)\b(?P<season>\d{1,2})x(?P<ep>\d{2,3})(?:v(?P<ver>\d+))?(?!\w)";
+    SEASON_X_EPISODE: Search["9x9"] = r"(?i)\b(?P<season>\d{1,2})x(?P<ep>\d{2,3})(?:v(?P<ver>\d+))?(?!\w)";
     /// "S2 02", "S2 - 02", "Season 2 - 02": the number after a season is the episode.
-    SEASON_NUMBER: Search = r"(?i)\b(?:Season\s*|S)(?P<season>\d{1,2})(?:\s+|\s*-\s*)(?P<ep>\d{1,4})(?:\s?v(?P<ver>\d+))?(?!\w)";
+    SEASON_NUMBER: Search["s_9", "n_9"] = r"(?i)\b(?:Season\s*|S)(?P<season>\d{1,2})(?:\s+|\s*-\s*)(?P<ep>\d{1,4})(?:\s?v(?P<ver>\d+))?(?!\w)";
     /// "E05", "EP05v2", "Episode 5", "Episode 121-125", "Ep. 1-5", "Episodio 009", "Episode - 07".
-    EPISODE_WORD: Search = concat!(
+    EPISODE_WORD: Search["e_9", "p_9", "o_9"] = concat!(
         r"(?i)\b(?:(?:E|EP)\.?\s*|(?:Episode|Episodio|Episódio|Épisode|Folge|Cap[ií]tulo)\.?\s*(?:-\s*)?)(?P<ep>\d{1,4})",
         r"(?:v(?P<ver>\d+))?",
         r"(?:[-~](?:E(?:P|pisode)?\.?\s*)?(?P<last>\d{1,4}))?(?!\w)",
     );
     /// "第05话", "#05", "#01v2", "#1-4".
-    EPISODE_MARK: Search = r"(?:第\s*|#\s*)(?P<ep>\d{1,4})(?:v(?P<ver>\d+))?(?:[-~](?P<last>\d{1,4}))?(?:\s*[话話集回]|(?!\w))";
+    EPISODE_MARK: Search["#", "第"] = r"(?:第\s*|#\s*)(?P<ep>\d{1,4})(?:v(?P<ver>\d+))?(?:[-~](?P<last>\d{1,4}))?(?:\s*[话話集回]|(?!\w))";
     /// "Vol 2 06 Title": the number after a disc is the episode.
-    VOLUME_EPISODE: Search = r"(?i)\bVol(?:ume)?\.?\s*\d+\s+(?P<ep>0\d|[1-9]\d)(?!\w)";
-    DASH_EPISODE: Search = concat!(dash_head!(), r"(?:(?:\s*[-~]\s*|\+)(?P<last>\d{1,4})(?:[a-c]|v\d+)?)?(?![\w.])");
+    VOLUME_EPISODE: Search["vol"] = r"(?i)\bVol(?:ume)?\.?\s*\d+\s+(?P<ep>0\d|[1-9]\d)(?!\w)";
+    DASH_EPISODE: Search["- ", "~ "] = concat!(dash_head!(), r"(?:\s*[-~+&]\s*(?P<last>\d{1,4})(?:[a-c]|v\d+)?)?(?![\w.])");
     DASH_SINGLE: Search = concat!(dash_head!(), r"(?![\w.])");
-    /// "Title  -011 - Subtitle": the dash is glued to a zero-padded number, which keeps "-2000" and
+    /// "Title  -011 - Subtitle", "Title-01": the dash is glued to a zero-padded number, which keeps "-2000" and
     /// "-1" out.
-    GLUED_DASH_EPISODE: Search = r"(?<=\s)[-~](?P<ep>0\d{1,2})(?=\s|$)";
+    GLUED_DASH_EPISODE: Search["-0", "~0"] = r"(?<=[\sA-Za-z])[-~](?P<ep>0\d{1,2})(?=\s|$)";
     /// "Ep.22", "E08" or "Ep.26.Sp.02.END" at the very end of what follows the technical words.
     LATE_EPISODE: Search = r"(?i)(?<!\w)(?:E|EP)\.?\s?(?P<ep>\d{1,3})(?:\s+(?:END|FIN|FINAL|SP\.?\s?\d{1,2}))*\s*$";
 
@@ -255,11 +261,12 @@ patterns! {
     );
     /// "(S4-24)": a season's own number next to the absolute one; and "[04x01]".
     GROUP_SEASON_EPISODE: Full = r"(?i)(?:S(?P<season>\d{1,2})\s*[-x]|(?P<other>\d{1,2})x)\s*(?P<ep>\d{1,4})";
+    GROUP_FULL_EPISODE: Full = r"(?i)S(?P<season>\d{1,2})E(?P<ep>\d{1,4})";
     AFTER_GAP: Search = r"(?i)\x00\s*(?P<ep>\d{1,4})(?:v\d+)?(?:\s*[-~]\s*(?P<last>\d{1,4}))?(?=\s*(?:\x00|\+|$))";
-    /// "Title 05", "Title 225", "Title 111c", "Title 13-15", "Title 603 VOSTFR HD".
+    /// "Title 05", "Title 225", "Title 111c", "Title 13-15", "Title 603 VOSTFR HD", "Title 05 - 1080p".
     PADDED_EPISODE: Search = concat!(
         r"(?i)(?:(?<=\s)|(?<=[A-Za-z]\.))(?P<ep>0\d{1,3}|[1-9]\d{0,3})[a-c]?(?:\s?v\d+)?(?:[-~](?P<last>\d{1,4}))?",
-        r"(?P<more>(?:\s*&\s*\d{1,4}(?:[-~]\d{1,4})?)*)(?:\s+", tail_words!(), r"|-END)*\s*(?=\x00|$)",
+        r"(?P<more>(?:\s*&\s*\d{1,4}(?:[-~]\d{1,4})?)*)(?:\s+", tail_words!(), r"|-END)*\s*(?:\s-\s*)?(?=\x00|$)",
     );
     /// "Detective Conan Movie 26" is part of the title.
     NUMBERED_WORD: Search = r"(?i)\b(?:Movies?|Film|Part|Pt|Vol|Volume|No|Cour)\.?\s*$|&\s*$";
@@ -272,23 +279,23 @@ patterns! {
 
     /// Not after an ordinal: "2nd Season 13" is the second season's thirteenth episode. "Season
     /// 1-3", "S1-S2" and "s01s02" are the last season of a pack.
-    SEASON: Search = concat!(
+    SEASON: Search["s_9", "n_9", "a_9", "l_9"] = concat!(
         r"(?i)(?<![0-9](?:st|nd|rd|th)\s)\b", season_words!(), r"(?P<n>\d{1,2})(?:(?:\s*-\s*S|(?<=\d)S)(?P<last>\d{1,2}))?",
         r"(?:P(?P<p>\d{1,2}))?\b(?!\.\d)",
     );
-    SEASON_ORDINAL: Search = r"(?i)\b(?P<n>\d{1,2})(?:st|nd|rd|th)\s+Season\b(?!:\s*\w)";
+    SEASON_ORDINAL: Search["season"] = r"(?i)\b(?P<n>\d{1,2})(?:st|nd|rd|th)\s+Season\b(?!:\s*\w)";
     SEASON_CJK: Search = r"第\s*(?P<n>[一二三四五六七八九十\d]+)\s*[季期]|(?P<k>\d+)\s*[期기]";
-    SEASON_ROMAN: Search = r"(?<!\bLupin)(?<!\bAct)(?<!\bPart)(?<!\bPt)(?<!\bPart\.)(?<!\bPt\.)(?:\s+|-)(?P<roman>II|III|IV)\s*$";
+    SEASON_ROMAN: Search["ii", "iv"] = r"(?<!\bLupin)(?<!\bAct)(?<!\bPart)(?<!\bPt)(?<!\bPart\.)(?<!\bPt\.)(?:\s+|-)(?P<roman>II|III|IV)\s*$";
     PART: Search = r"(?i)\b(?:Part|Pt)\.?\s*(?P<n>\d{1,2}|[IVX]{1,4})\b";
     /// A disc's number, never part of the title.
     VOLUME: Search = r"(?i)\b(?:Vol(?:ume)?|Dis[ck])\.?\s*\d+(?:v\d+)?\b";
     /// "Seasons 1-4 + OVA + Junior High" lists more releases, "Norn9 - Norn + Nonetto" is one title.
     PLUS: Search = r"\s\+\s(?=\d|S\d|OVA|ONA|OAD|Special|Movie|Part)";
-    YEAR: Search = r"(?<=\s)(?P<year>(?:19[5-9]|20[0-3])\d)(?:\s*-\s*(?:19|20)\d\d)?(?![\w%-])";
+    YEAR: Search["19", "20"] = r"(?<=\s)(?P<year>(?:19[5-9]|20[0-3])\d)(?:\s*-\s*(?:19|20)\d\d)?(?![\w%-])";
     /// "OVA 2", "OVA 11v2", "OVA 01-19".
     FORMAT: Search = r"\b(?P<format>(?i:OVA|OAV|OAD|ONA))(?:\s?(?P<n>\d{1,2})(?:v\d+)?(?:\s?[-~]\s?(?P<last>\d{1,3}))?)?\b";
     /// "- Special 3", "SP05", and "Title Special 1" or "Title SP4" when a number follows.
-    SPECIAL: Search = concat!(
+    SPECIAL: Search["sp", "ex"] = concat!(
         r"(?:(?:^|-|\x00)\s*|(?<=\s)(?=Specials?\s?\d|Special\s+-\s|SP\d{1,3}(?!\d)))(?P<format>Specials?(?!\s+[A-Za-z])|(?i:SPE?)|EX)",
         r"(?:\s?(?P<n>\d{1,3})(?:v\d+)?(?:\s?[-~]\s?(?P<last>\d{1,3}))?)?(?!\w)",
     );
@@ -324,9 +331,13 @@ patterns! {
     WRAPPED: Full = r"\s*\[(?P<inner>[^\[\]]+)\]\s*";
     HYPHENS_FOR_SPACES: Search = r"-\d{1,4}-";
     WORD: Search = r"\S+";
+    VERSION: Search["v9", "ver", "v 9"] = r"(?i)[\[(]v(?P<n>\d{1,2})[\])]|\b(?:v|ver\.?\s*|version\s*)(?P<bare>\d{1,2})\b";
+    REPACK: Search["repack", "proper"] = r"\b(?:(?i:REPACK)(?P<n>\d*)|PROPER)\b";
+    /// "Collection" only counts in brackets: titles have the word ("Kantai Collection").
+    BATCH: Search["batch", "complete", "collection"] = r"(?i)\b(?:batch|complete\s+(?:series|season))\b|[\[(]\s*collection\s*[\])]";
     /// "Movie 01 of 03", "Ep. 03 of 12": the number counts within a set, and the total is never the
     /// episode.
-    OF_TOTAL: Search = r"(?i)\b(?P<count>(?:Movie|Film|Ep|Episode|Part)\.?\s*\d{1,3})\s+of\s+\d{1,3}\b";
+    OF_TOTAL: Search["of"] = r"(?i)\b(?P<count>(?:Movie|Film|Ep|Episode|Part)\.?\s*\d{1,3})\s+of\s+\d{1,3}\b";
     /// "[Mites[ Title": a "[" followed by a space is a typo for "]".
     FIRST_GROUP: Start = r"\[(?P<group>[^\[\]]+)(?:\]|\[(?=\s))";
     FIRST_GROUP_WITH_BRACKET: Start = r"\[(?P<group>[^\]]*)\]";
@@ -341,6 +352,7 @@ enum MarkerKind {
     Decimal,
     SeasonEpisode,
     SeasonOva,
+    SeasonNumber,
     EpisodeWord,
     Dash,
     Other,
@@ -352,7 +364,7 @@ static MARKERS: [(MarkerKind, &Pattern); 10] = [
     (MarkerKind::SeasonEpisode, &SEASON_EPISODE),
     (MarkerKind::SeasonOva, &SEASON_OVA),
     (MarkerKind::Other, &SEASON_X_EPISODE),
-    (MarkerKind::Other, &SEASON_NUMBER),
+    (MarkerKind::SeasonNumber, &SEASON_NUMBER),
     (MarkerKind::EpisodeWord, &EPISODE_WORD),
     (MarkerKind::Other, &EPISODE_MARK),
     (MarkerKind::Other, &VOLUME_EPISODE),
@@ -367,7 +379,10 @@ struct Marker {
     end: usize,
     /// None for a decimal episode.
     episode: Option<u32>,
+    first: Option<u32>,
     season: Option<u32>,
+    /// Where the season of "S2 - 05" ends, which the name keeps.
+    season_end: Option<usize>,
     version: Option<u32>,
 }
 
@@ -375,7 +390,11 @@ struct Marker {
 #[derive(Default)]
 struct Segment {
     title: String,
+    /// The title as written, see `Release::name`.
+    name: String,
     episode: Option<u32>,
+    /// The first episode, when there are several.
+    first: Option<u32>,
     /// The episode came from a marker in the text, not a fallback.
     marked: bool,
     version: Option<u32>,
@@ -502,19 +521,21 @@ fn prepare(name: &str) -> String {
     let name: String = if name.is_ascii() {
         name.replace('`', "'")
     } else {
-        name.chars()
-            .map(|c| match c {
-                '\u{3010}' => '[',
-                '\u{3011}' => ']',
-                '\u{2019}' | '\u{2018}' | '`' | '\u{b4}' => '\'',
-                '\u{301c}' => '~',
-                '\u{2044}' => ' ',
-                '\u{a789}' => ':',
-                '\u{2010}'..='\u{2014}' | '\u{2212}' => '-',
-                other => other,
-            })
-            .nfkc()
-            .collect()
+        let spell = |c| match c {
+            '\u{3010}' => '[',
+            '\u{3011}' => ']',
+            '\u{2019}' | '\u{2018}' | '`' | '\u{b4}' => '\'',
+            '\u{301c}' => '~',
+            '\u{2044}' => ' ',
+            '\u{a789}' => ':',
+            '\u{2010}'..='\u{2014}' | '\u{2212}' => '-',
+            other => other,
+        };
+        // "∬" is the season in "Go-toubun no Hanayome ∬", and no two "∫"
+        let parts = name
+            .split('∬')
+            .map(|part| part.chars().map(spell).nfkc().collect());
+        parts.collect::<Vec<String>>().join("∬")
     };
     let mut name = without_extension(&name);
     // "[Group Show Name 05 1080p]": the whole name in one bracket
@@ -526,7 +547,50 @@ fn prepare(name: &str) -> String {
     if !name.contains([' ', '[']) && HYPHENS_FOR_SPACES.is_match(name) {
         return name.replace('-', " - ").replace('_', " ");
     }
-    name.replace('_', " ")
+    spaced(name)
+}
+
+/// The name with underscores as spaces, but for one that belongs to the title: the only one
+/// outside brackets, between words that spaces separate ("SAC_2045 - 05", "Ranma 1_2 (2024)").
+fn spaced(name: &str) -> String {
+    if !name.contains('_') {
+        return name.to_owned();
+    }
+    let (mut outside, mut marks, mut depth) = (String::new(), Vec::new(), 0u32);
+    for (at, c) in name.char_indices() {
+        match c {
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => depth = depth.saturating_sub(1),
+            _ if depth > 0 => {}
+            _ => {
+                outside.push(c);
+                if c == '_' {
+                    marks.push(at);
+                }
+            }
+        }
+    }
+    let own = match marks.as_slice() {
+        &[at] if outside.trim().contains(char::is_whitespace) => {
+            let glued = name[..at].ends_with(char::is_alphanumeric)
+                && name[at + 1..].starts_with(char::is_alphanumeric);
+            glued.then_some(at)
+        }
+        _ => None,
+    };
+    name.char_indices()
+        .map(|(at, c)| if c == '_' && Some(at) != own { ' ' } else { c })
+        .collect()
+}
+
+/// The version of a release that doesn't give it with the episode.
+fn release_version(text: &str) -> Option<u32> {
+    if let Some(found) = VERSION.find(text) {
+        return found.number("n").or_else(|| found.number("bare"));
+    }
+    let repack = REPACK.find(text)?;
+    let again = repack.get("n").filter(|digits| !digits.is_empty());
+    Some(again.and_then(number).map_or(2, |n| n.saturating_add(1)))
 }
 
 /// Dots separate words in scene names ("Clannad.2007.S01E01"), but not in "Dr. Stone".
@@ -656,7 +720,12 @@ fn find_marker(text: &str) -> Option<Marker> {
             MarkerKind::Decimal => None,
             _ => found.number("last").or_else(|| found.number("ep")),
         },
+        first: first_of_range(&found),
         season: found.number("season"),
+        season_end: found
+            .span("season")
+            .filter(|_| kind == MarkerKind::SeasonNumber)
+            .map(|(_, end)| end),
         version: found.number("ver"),
     })
 }
@@ -702,7 +771,14 @@ fn scene_group(free: &str) -> Option<String> {
         .find(tail)
         .map_or(tail.len(), |found| found.start())
         .min(tail.find(GAP).unwrap_or(tail.len()));
-    let (_, group) = tail[..end].split_whitespace().last()?.split_once('-')?;
+    let (_, mut group) = tail[..end].split_whitespace().last()?.split_once('-')?;
+    // "WEB-DL-GRP"
+    while let Some((_, rest)) = group
+        .split_once('-')
+        .filter(|(word, _)| NOT_A_GROUP.is_match(word))
+    {
+        group = rest;
+    }
     (SCENE_GROUP.is_match(group)
         && !NOT_A_GROUP.is_match(group)
         && !TECH.find(group).is_some_and(|tech| tech.text() == group))
@@ -724,10 +800,22 @@ fn bare_episode(found: &Found<'_>) -> Option<u32> {
     (!is_resolution(value) && !(four_digits && is_year_like(value))).then_some(value)
 }
 
-fn group_episode(groups: &[String]) -> Option<u32> {
-    groups
-        .iter()
-        .find_map(|group| bare_episode(&BRACKETED_EPISODE.find(group.trim())?))
+/// The first number of a range that goes up. "Show - 2 - 05" is no range: the 2 is the title's.
+fn first_of_range(found: &Found<'_>) -> Option<u32> {
+    if found.text().trim_start().starts_with('-') && found.text().trim_start()[1..].contains(" - ")
+    {
+        return None;
+    }
+    let first = found.number("ep")?;
+    (found.number("last")? > first && first > 0).then_some(first)
+}
+
+/// The last episode and the first of the first group that holds a number.
+fn group_episode(groups: &[String]) -> Option<(u32, Option<u32>)> {
+    groups.iter().find_map(|group| {
+        let found = BRACKETED_EPISODE.find(group.trim())?;
+        Some((bare_episode(&found)?, first_of_range(&found)))
+    })
 }
 
 fn last_season(found: &Found<'_>) -> Option<u32> {
@@ -786,6 +874,13 @@ fn clean_title(text: &str) -> String {
     TRAILING.replace_with(&title, "")
 }
 
+/// The name without what set it apart from the rest.
+fn clean_name(name: &str) -> String {
+    let name = TRAILING.replace_with(&single_spaced(name), "");
+    let name = name.trim_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '~' | '#' | '_'));
+    name.to_owned()
+}
+
 /// Where the gaps are in the text.
 fn gaps(text: &str) -> Vec<usize> {
     text.match_indices(GAP).map(|(at, _)| at).collect()
@@ -838,13 +933,16 @@ fn analyse(part: &str, groups: &[String], folder: bool) -> Segment {
         || EXTRA_TAIL.is_match(text)
         || EXTRA_PHRASE.is_match(region)
         || groups.iter().any(|group| {
-            EXTRA.is_match(group)
-                || EXTRA_GROUP.is_match(group.trim())
-                || EXTRA_GROUP_WORD.is_match(group)
+            // The checksum "[ED075920]" is no ending
+            !CRC.is_match(group.trim())
+                && (EXTRA.is_match(group)
+                    || EXTRA_GROUP.is_match(group.trim())
+                    || EXTRA_GROUP_WORD.is_match(group))
         });
     if let Some(marker) = &marker {
         segment.marked = true;
         segment.episode = marker.episode;
+        segment.first = marker.first;
         segment.season = marker.season;
         segment.version = marker.version;
         if marker.kind == MarkerKind::SeasonOva {
@@ -902,12 +1000,16 @@ fn analyse(part: &str, groups: &[String], folder: bool) -> Segment {
     let pack = PACK.find(text).map(|found| found.start());
     let named = &text[..pack.unwrap_or(text.len())];
     let named_region = &region[..pack.unwrap_or(region.len()).min(region.len())];
+    // Looks past the region's end, for the dash of "Special - 01"
+    let special = SPECIAL
+        .find(named)
+        .filter(|found| found.start() < named_region.len());
     let mut format_stop = None;
     let mut format_found = format_word(FORMAT.find(named), named);
     if let Some(found) = &format_found {
         segment.format = found.get("format").map(Format::written);
         format_stop = Some(found.start()).filter(|&at| at < region.len());
-    } else if let Some(found) = format_word(SPECIAL.find(named_region), named_region) {
+    } else if let Some(found) = format_word(special, named_region) {
         // "Magic Should Be Special 2023 S02E04": a season's episode is no special, so the word is
         // the title's
         let of_a_season = marker
@@ -989,6 +1091,30 @@ fn analyse(part: &str, groups: &[String], folder: bool) -> Segment {
             None => words.push(c),
         }
     }
+    let written = |index: usize| {
+        let year = |group: &String| group.len() == 4 && GROUP_YEAR.is_match(group);
+        kept.contains(&index) || groups.get(index).is_some_and(year)
+    };
+    let mut name_end = [plus_stop, extra_stop, format_stop, fallback_stop]
+        .into_iter()
+        .flatten()
+        .min()
+        .or(marker.as_ref().and_then(|marker| marker.season_end))
+        .unwrap_or(region.len())
+        .max(start);
+    let mut name = String::new();
+    for (index, &at) in gaps.iter().enumerate() {
+        if (start..name_end).contains(&at) && !written(index) {
+            name_end = at;
+        }
+    }
+    for (at, c) in text[start..name_end].char_indices() {
+        match gaps.iter().position(|&gap| gap == start + at) {
+            Some(index) => name.extend([" (", groups[index].trim(), ") "]),
+            None => name.push(c),
+        }
+    }
+    segment.name = clean_name(&name);
     segment.marks = TITLE_MARKS
         .find(&words)
         .and_then(|found| found.get("marks").map(str::to_owned))
@@ -1016,6 +1142,9 @@ fn analyse(part: &str, groups: &[String], folder: bool) -> Segment {
         if let Some(at) = extra_title {
             segment.extra = true;
             segment.title = segment.title[..at].trim().to_owned();
+            let at = EXTRA_TITLE.find(&segment.name).map(|found| found.start());
+            segment.name.truncate(at.unwrap_or(segment.name.len()));
+            segment.name = clean_name(&segment.name);
         }
     }
     if let Some(marker) = &marker {
@@ -1034,7 +1163,13 @@ fn analyse(part: &str, groups: &[String], folder: bool) -> Segment {
         // "[Group] [Oshi no Ko] - 01": the title is the bracket before the marker
         if segment.title.is_empty() && !gaps.is_empty() {
             let before = &groups[..gaps.len().min(groups.len())];
-            let (title, season, part) = strip_season(&title_from_groups(before));
+            segment.name = title_from_groups(before);
+            if segment.name.is_empty() {
+                // "[Group] 【推しの子】 - 05"
+                let last = before.iter().rfind(|group| kind_of(group) == Kind::Title);
+                segment.name = last.map(|group| clean_title(group)).unwrap_or_default();
+            }
+            let (title, season, part) = strip_season(&segment.name);
             segment.title = title;
             segment.season = segment.season.or(season);
             segment.part = segment.part.or(part);
@@ -1119,15 +1254,18 @@ fn fall_back(
     }
     if let Some(found) = trailing {
         segment.episode = trailing_value(&found);
+        segment.first = found.number("ep").filter(|&ep| Some(ep) < segment.episode);
         return Some(found.start());
     }
-    if let Some(episode) = group_episode(&segment.groups) {
+    if let Some((episode, first)) = group_episode(&segment.groups) {
         segment.episode = Some(episode);
+        segment.first = first;
         return None;
     }
     if let Some(found) = AFTER_GAP.find(text) {
         if let Some(episode) = bare_episode(&found) {
             segment.episode = Some(episode);
+            segment.first = first_of_range(&found);
             return Some(found.start());
         }
     }
@@ -1181,6 +1319,18 @@ fn read_group(segment: &mut Segment, group: &str) {
         segment.format = found.get("format").map(Format::written);
         if !segment.marked && segment.episode.is_none() {
             segment.episode = found.get("n").and_then(|digits| digits.parse().ok());
+        }
+        return;
+    }
+    if let Some(found) = GROUP_FULL_EPISODE.find(group).filter(|_| segment.marked) {
+        // "- 87 (S04E24)": the season's own number is in the brackets
+        if segment.season.is_none() {
+            segment.season = found.number("season");
+            let own = found.number("ep").filter(|_| segment.episode.is_some());
+            if own.is_some() && own != segment.episode {
+                segment.absolute = segment.episode;
+                segment.episode = own;
+            }
         }
         return;
     }
@@ -1310,11 +1460,11 @@ fn parse(name: &str, folder: bool) -> Release {
     let used = &segments[..=marked];
     let main = &segments[marked];
 
-    let mut title = used
+    let (mut title, mut name) = used
         .iter()
         .find(|segment| has_latin(&segment.title))
         .or_else(|| used.iter().find(|segment| !segment.title.is_empty()))
-        .map(|segment| segment.title.clone())
+        .map(|segment| (segment.title.clone(), segment.name.clone()))
         .unwrap_or_default();
     let episode_title = used
         .iter()
@@ -1328,20 +1478,28 @@ fn parse(name: &str, folder: bool) -> Release {
         // word in brackets
         if from_groups.contains(' ') || episode_title.is_none() {
             (title, grouped_season, grouped_part) = strip_season(&from_groups);
+            name = from_groups;
         }
     }
 
-    let episode = if main.marked {
-        main.episode
+    let numbered = if main.marked {
+        Some(main)
     } else {
-        used.iter().find_map(|segment| segment.episode)
+        used.iter().find(|segment| segment.episode.is_some())
     };
+    let episode = numbered.and_then(|segment| segment.episode);
+    let first_episode = numbered.and_then(|segment| segment.first);
     // "[Mobile Suit Gundam Seed Destiny HD REMASTER][07][720p]": all brackets, and the first is the
-    // show
+    // show; "[Oshi no Ko] Season 3"
     if let Some(group) = release_group.as_deref().filter(|_| title.is_empty()) {
-        if episode.is_some() && group.split_whitespace().count() > 2 {
+        let numbered = episode.is_some() || main.season.is_some();
+        if numbered && group.split_whitespace().count() > 2 {
             title = clean_title(group);
+            name = title.clone();
         }
+    }
+    if name.is_empty() {
+        name.clone_from(&title);
     }
     // Without an episode the name describes a pack or a movie, and any alternative may carry the
     // details
@@ -1379,8 +1537,10 @@ fn parse(name: &str, folder: bool) -> Release {
     };
     let first = |pattern: &Pattern| pattern.find(body).map(|found| found.text().to_owned());
     Release {
+        name: (!title.is_empty()).then_some(name),
         title: (!title.is_empty()).then_some(title),
         episode,
+        first_episode,
         season,
         part: pool.iter().find_map(|own| own.part).or(grouped_part),
         year: pool.iter().find_map(|own| own.year),
@@ -1389,7 +1549,9 @@ fn parse(name: &str, folder: bool) -> Release {
         skip,
         group: release_group,
         crc: of_kind(&groups, Kind::Crc).into_iter().next(),
-        version: main.version,
+        version: main.version.or_else(|| release_version(&text)),
+        batch: first_episode.is_some_and(|first| episode > first.checked_add(1))
+            || BATCH.is_match(&text),
         resolution: first(&RESOLUTION),
         source: first(&SOURCE),
         tags: of_kind(&groups, Kind::Tag),
