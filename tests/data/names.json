@@ -299,7 +299,7 @@
   {"file": "[SubsPlease] Title - 05 (1080p).mkv", "name": "Title", "episode": 5, "group": "SubsPlease"},
   {"file": "[Group] Slime OVA - 01 [1080p].mkv", "name": "Slime", "episode": 1, "format": "OVA", "group": "Group"},
   {"file": "Re:Zero - Memory Snow OVA.mkv", "name": "Re:Zero - Memory Snow", "title": "Re Zero Memory Snow", "format": "OVA"},
-  {"file": "Happy Ending.mkv", "name": "Happy", "skip": "Extra"},
+  {"file": "Happy Ending.mkv", "name": "Happy Ending"},
   {"file": "Happy Ending - 05.mkv", "name": "Happy Ending", "episode": 5},
   {"file": "[Group] Title - 05 [1080p][ver. 2].mkv", "name": "Title", "episode": 5, "version": 2, "group": "Group"},
   {"file": "Title.S01E05.1080p.mkv", "name": "Title", "season": 1, "episode": 5},
@@ -346,5 +346,13 @@
   {"file": "[Group][Show][2026][1080p]", "name": "Show", "year": 2026, "group": "Group"},
   {"file": "[] Show - 01", "name": "Show", "episode": 1},
   {"file": "[ ] Show - 01 [Group]", "name": "Show", "episode": 1},
-  {"file": "Show - 01v99999999999999999999", "name": "Show", "episode": 1, "version": 4294967295}
+  {"file": "Show - 01v99999999999999999999", "name": "Show", "episode": 1, "version": 4294967295},
+  {"file": "Jetix Opening.mkv", "name": "Jetix", "skip": "Extra"},
+  {"file": "[Group] Space Battleship Rebel 3199 (23-26) [1080p]", "name": "Space Battleship Rebel 3199", "first": 23, "episode": 26, "batch": true, "group": "Group"},
+  {"file": "[Group] Title Season 2 - 01 ~ 12 [1080p]", "name": "Title Season 2", "title": "Title", "season": 2, "first": 1, "episode": 12, "batch": true, "group": "Group"},
+  {"file": "[Group] Ordinary Life: Episode 0 - 01 [1080p].mkv", "name": "Ordinary Life: Episode 0", "title": "Ordinary Life Episode 0", "episode": 1, "group": "Group"},
+  {"file": "[Group] Title [01-18 Fin][1080p]", "name": "Title", "first": 1, "episode": 18, "batch": true, "group": "Group"},
+  {"file": "Title S01E05 1080p WEB-DL [Varyg]", "name": "Title", "season": 1, "episode": 5, "group": "Varyg"},
+  {"file": "[Group] 【OSHI NO KO】 Season 2 - 05 [1080p].mkv", "name": "OSHI NO KO", "season": 2, "episode": 5, "group": "Group"},
+  {"file": "[One Pace][1097-1098] Egghead 23 [1080p][A2AF36C9].mkv", "name": "Egghead", "episode": 23, "group": "One Pace"}
 ]
