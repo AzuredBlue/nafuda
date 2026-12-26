@@ -6,7 +6,7 @@ Reads anime release names, and finds which AniList entry and episode a file is. 
 
 ```toml
 [dependencies]
-nafuda = { git = "https://github.com/AzuredBlue/nafuda", tag = "v0.2.1" }
+nafuda = { git = "https://github.com/AzuredBlue/nafuda", tag = "v0.2.2" }
 ```
 
 ## Reading a name
